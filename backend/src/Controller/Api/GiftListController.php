@@ -7,7 +7,7 @@ namespace App\Controller\Api;
 use App\DTO\GiftListDTO;
 use App\Entity\GiftList;
 use App\Entity\User;
-use App\Repository\GiftListRepository;
+use App\Exception\GiftListNotFoundException;
 use App\Security\Voter\ListVoter;
 use App\Service\GiftListService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,7 +15,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -27,7 +26,6 @@ class GiftListController extends AbstractController
 {
     public function __construct(
         private readonly GiftListService $giftListService,
-        private readonly GiftListRepository $giftListRepository,
         private readonly SerializerInterface $serializer,
         private readonly NormalizerInterface $normalizer,
         private readonly ValidatorInterface $validator,
@@ -35,28 +33,26 @@ class GiftListController extends AbstractController
     }
 
     #[Route('', name: 'api_lists_index', methods: ['GET'])]
-    public function index(#[CurrentUser] ?User $user): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        if (!$user) {
-            return new JsonResponse(['message' => 'Non authentifié.'], Response::HTTP_UNAUTHORIZED);
-        }
+        $page = max(1, $request->query->getInt('page', 1));
+        $limit = min(50, max(1, $request->query->getInt('limit', 20)));
 
-        $lists = $this->giftListService->getUserLists($user);
+        $result = $this->giftListService->getUserLists($this->getAuthenticatedUser(), $page, $limit);
 
         return new JsonResponse([
-            'lists' => $this->normalizeLists($lists),
+            'lists' => $this->normalizeLists($result['lists']),
+            'pagination' => $result['pagination'],
         ], Response::HTTP_OK);
     }
 
     #[Route('/{id}', name: 'api_lists_show', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function show(int $id): JsonResponse
     {
-        $giftList = $this->giftListRepository->find($id);
-        if (!$giftList) {
-            return new JsonResponse(['message' => 'Liste introuvable.'], Response::HTTP_NOT_FOUND);
+        $giftList = $this->getAuthorizedList($id, ListVoter::VIEW);
+        if ($giftList instanceof JsonResponse) {
+            return $giftList;
         }
-
-        $this->denyAccessUnlessGranted(ListVoter::VIEW, $giftList);
 
         return new JsonResponse([
             'list' => $this->normalizeList($giftList),
@@ -64,18 +60,14 @@ class GiftListController extends AbstractController
     }
 
     #[Route('', name: 'api_lists_create', methods: ['POST'])]
-    public function create(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    public function create(Request $request): JsonResponse
     {
-        if (!$user) {
-            return new JsonResponse(['message' => 'Non authentifié.'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        $parsed = $this->parseAndValidate($request, ['Default', 'create']);
+        $parsed = $this->parseAndValidate($request, ['Default', 'create'], false);
         if ($parsed instanceof JsonResponse) {
             return $parsed;
         }
 
-        $giftList = $this->giftListService->create($user, $parsed['dto']);
+        $giftList = $this->giftListService->create($this->getAuthenticatedUser(), $parsed['dto']);
 
         return new JsonResponse([
             'message' => 'Liste créée avec succès.',
@@ -86,17 +78,15 @@ class GiftListController extends AbstractController
     #[Route('/{id}', name: 'api_lists_update', requirements: ['id' => '\d+'], methods: ['PUT', 'PATCH'])]
     public function update(int $id, Request $request): JsonResponse
     {
-        $giftList = $this->giftListRepository->find($id);
-        if (!$giftList) {
-            return new JsonResponse(['message' => 'Liste introuvable.'], Response::HTTP_NOT_FOUND);
+        $giftList = $this->getAuthorizedList($id, ListVoter::EDIT);
+        if ($giftList instanceof JsonResponse) {
+            return $giftList;
         }
-
-        $this->denyAccessUnlessGranted(ListVoter::EDIT, $giftList);
 
         $isPartial = 'PATCH' === $request->getMethod();
         $groups = $isPartial ? ['Default', 'partial'] : ['Default', 'replace'];
 
-        $parsed = $this->parseAndValidate($request, $groups);
+        $parsed = $this->parseAndValidate($request, $groups, $isPartial);
         if ($parsed instanceof JsonResponse) {
             return $parsed;
         }
@@ -129,12 +119,10 @@ class GiftListController extends AbstractController
     #[Route('/{id}', name: 'api_lists_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]
     public function delete(int $id): JsonResponse
     {
-        $giftList = $this->giftListRepository->find($id);
-        if (!$giftList) {
-            return new JsonResponse(['message' => 'Liste introuvable.'], Response::HTTP_NOT_FOUND);
+        $giftList = $this->getAuthorizedList($id, ListVoter::DELETE);
+        if ($giftList instanceof JsonResponse) {
+            return $giftList;
         }
-
-        $this->denyAccessUnlessGranted(ListVoter::DELETE, $giftList);
 
         $this->giftListService->delete($giftList);
 
@@ -143,12 +131,35 @@ class GiftListController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    private function getAuthenticatedUser(): User
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException('Utilisateur non authentifié.');
+        }
+
+        return $user;
+    }
+
+    private function getAuthorizedList(int $id, string $permission): GiftList|JsonResponse
+    {
+        try {
+            $giftList = $this->giftListService->findByIdOrFail($id);
+        } catch (GiftListNotFoundException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        }
+
+        $this->denyAccessUnlessGranted($permission, $giftList);
+
+        return $giftList;
+    }
+
     /**
      * @param list<string> $groups
      *
      * @return array{dto: GiftListDTO, payload: array<string, mixed>}|JsonResponse
      */
-    private function parseAndValidate(Request $request, array $groups): array|JsonResponse
+    private function parseAndValidate(Request $request, array $groups, bool $isPartial): array|JsonResponse
     {
         $content = $request->getContent();
         if ('' === $content) {
@@ -177,21 +188,31 @@ class GiftListController extends AbstractController
             $dto->title = trim($dto->title);
         }
 
+        if (null !== $dto->description) {
+            $dto->description = trim($dto->description);
+        }
+
+        /** @var array<string, mixed> $payload */
+        $payload = $decoded;
+        $errors = [];
+
+        if ($isPartial && array_key_exists('title', $payload) && null === $dto->title) {
+            $errors['title'][] = 'Le titre de la liste ne peut pas être vide.';
+        }
+
         $violations = $this->validator->validate($dto, null, $groups);
         if (count($violations) > 0) {
-            $errors = [];
             foreach ($violations as $violation) {
                 $errors[$violation->getPropertyPath()][] = $violation->getMessage();
             }
+        }
 
+        if (count($errors) > 0) {
             return new JsonResponse([
                 'message' => 'Données non conformes.',
                 'errors' => $errors,
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
-
-        /** @var array<string, mixed> $payload */
-        $payload = $decoded;
 
         return [
             'dto' => $dto,

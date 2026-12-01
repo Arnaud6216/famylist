@@ -20,21 +20,33 @@ class GiftListRepository extends ServiceEntityRepository
     }
 
     /**
-     * Retourne toutes les listes appartenant à un utilisateur, de la plus récente à la plus ancienne.
+     * Retourne une page des listes appartenant à un utilisateur, de la plus récente à la plus ancienne.
      *
      * @return list<GiftList>
      */
-    public function findByUserOrderedByCreatedAtDesc(User $user): array
+    public function findPaginatedByUser(User $user, int $page, int $limit): array
     {
+        $offset = ($page - 1) * $limit;
+
         /** @var list<GiftList> $lists */
         $lists = $this->createQueryBuilder('l')
             ->andWhere('l.user = :user')
             ->setParameter('user', $user)
             ->orderBy('l.createdAt', 'DESC')
             ->addOrderBy('l.id', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
 
         return $lists;
+    }
+
+    /**
+     * Compte le nombre total de listes appartenant à un utilisateur.
+     */
+    public function countByUser(User $user): int
+    {
+        return $this->count(['user' => $user]);
     }
 }
