@@ -1,0 +1,53 @@
+@use '@/assets/styles/mixins' as *;
+
+.api-card {
+  @include card-surface;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: center;
+
+  &__heading {
+    font-size: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1.2rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.9rem;
+    font-weight: 600;
+
+    &--loading {
+      background: var(--color-warning-bg);
+      color: var(--color-warning);
+    }
+
+    &--ok {
+      background: var(--color-success-bg);
+      color: var(--color-success);
+
+      .api-card__dot {
+        background: var(--color-success);
+      }
+    }
+
+    &--error {
+      background: var(--color-danger-bg);
+      color: var(--color-danger);
+
+      .api-card__dot {
+        background: var(--color-danger);
+      }
+    }
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+}
