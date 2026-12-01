@@ -1,0 +1,104 @@
+@use '@/assets/styles/mixins' as *;
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 30, 55, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.confirm-modal {
+  @include card-surface;
+  width: 100%;
+  max-width: 440px;
+  padding: 1.75rem;
+  box-shadow: var(--shadow-lg);
+
+  &__title {
+    font-family: var(--font-heading);
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    margin-bottom: 0.75rem;
+  }
+
+  &__message {
+    font-size: 0.95rem;
+    color: var(--color-text-body);
+    line-height: 1.5;
+    margin-bottom: 0.5rem;
+  }
+
+  &__warning {
+    font-size: 0.85rem;
+    color: var(--color-danger);
+    background: var(--color-danger-bg);
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--radius-sm);
+    margin-bottom: 1.1rem;
+    line-height: 1.45;
+  }
+
+  &__alert {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-danger);
+    margin-bottom: 1rem;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+
+    @include mobile {
+      flex-direction: column-reverse;
+    }
+  }
+
+  &__btn {
+    min-height: 44px;
+    padding: 0.65rem 1.2rem;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    &--cancel {
+      background: var(--color-surface);
+      color: var(--color-text-muted);
+      border: 1px solid var(--color-border);
+
+      &:hover:not(:disabled) {
+        background: var(--color-bg-alt);
+        color: var(--color-primary);
+      }
+    }
+
+    &--danger {
+      background: var(--color-danger);
+      color: var(--color-surface);
+      border: 1px solid transparent;
+
+      &:hover:not(:disabled) {
+        background: #b71c1c;
+      }
+    }
+  }
+}

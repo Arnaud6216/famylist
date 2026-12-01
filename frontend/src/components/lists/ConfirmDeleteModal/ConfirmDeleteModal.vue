@@ -1,0 +1,73 @@
+<template>
+  <div
+    v-if="isOpen"
+    class="modal-overlay"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="confirm-delete-title"
+    @click.self="handleClose"
+  >
+    <div class="confirm-modal">
+      <h2 id="confirm-delete-title" class="confirm-modal__title">
+        Supprimer cette liste ?
+      </h2>
+      <p class="confirm-modal__message">
+        Vous êtes sur le point de supprimer définitivement la liste
+        <strong>« {{ listTitle }} »</strong>.
+      </p>
+      <p class="confirm-modal__warning">
+        Cette action est irréversible : tous les souhaits associés à cette liste seront également supprimés.
+      </p>
+
+      <div
+        v-if="error"
+        class="confirm-modal__alert"
+        role="alert"
+      >
+        {{ error }}
+      </div>
+
+      <div class="confirm-modal__actions">
+        <button
+          type="button"
+          class="confirm-modal__btn confirm-modal__btn--cancel"
+          :disabled="isSubmitting"
+          @click="handleClose"
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          class="confirm-modal__btn confirm-modal__btn--danger"
+          :disabled="isSubmitting"
+          :aria-busy="isSubmitting"
+          @click="$emit('confirm')"
+        >
+          {{ isSubmitting ? 'Suppression...' : 'Confirmer la suppression' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+const props = defineProps<{
+  isOpen: boolean
+  listTitle: string
+  isSubmitting?: boolean
+  error?: string | null
+}>()
+
+const emit = defineEmits<{
+  close: []
+  confirm: []
+}>()
+
+function handleClose(): void {
+  if (!props.isSubmitting) {
+    emit('close')
+  }
+}
+</script>
+
+<style scoped lang="scss" src="./ConfirmDeleteModal.scss"></style>
