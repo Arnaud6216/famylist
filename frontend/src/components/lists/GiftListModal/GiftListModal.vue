@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="isOpen"
-    class="modal-overlay"
+    class="gift-list-modal__overlay"
     role="dialog"
     aria-modal="true"
     :aria-labelledby="modalTitleId"

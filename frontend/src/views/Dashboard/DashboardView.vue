@@ -99,23 +99,7 @@
         </div>
       </section>
 
-      <section v-else class="api-card">
-        <h1 class="api-card__heading">Initialisation du projet</h1>
-
-        <div v-if="isLoading" class="api-card__status api-card__status--loading">
-          Vérification de la connexion à l'API...
-        </div>
-
-        <div v-else-if="healthData && healthData.status === 'ok'" class="api-card__status api-card__status--ok">
-          <span class="api-card__dot"></span>
-          <span>API & Base de données connectées (Symfony {{ healthData.symfony_version }} - PostgreSQL 17)</span>
-        </div>
-
-        <div v-else class="api-card__status api-card__status--error">
-          <span class="api-card__dot"></span>
-          <span>Erreur de connexion à l'API</span>
-        </div>
-      </section>
+      <ApiHealthCard v-else />
     </main>
 
     <GiftListModal
@@ -140,10 +124,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useGiftListsStore } from '@/stores/giftLists'
+import ApiHealthCard from '@/components/dashboard/ApiHealthCard/ApiHealthCard.vue'
 import GiftListCard from '@/components/lists/GiftListCard/GiftListCard.vue'
 import GiftListModal from '@/components/lists/GiftListModal/GiftListModal.vue'
 import ConfirmDeleteModal from '@/components/lists/ConfirmDeleteModal/ConfirmDeleteModal.vue'
@@ -152,17 +137,6 @@ import type { GiftList, GiftListPayload } from '@/types/giftList'
 const router = useRouter()
 const authStore = useAuthStore()
 const giftListsStore = useGiftListsStore()
-
-interface HealthResponse {
-  status: string
-  php_version?: string
-  symfony_version?: string
-  database?: string
-  database_version?: string
-}
-
-const healthData = ref<HealthResponse | null>(null)
-const isLoading = ref<boolean>(true)
 
 const feedbackMessage = ref<string | null>(null)
 const isFormModalOpen = ref<boolean>(false)
@@ -269,24 +243,6 @@ watch(
   },
   { immediate: true }
 )
-
-onMounted(async () => {
-  if (authStore.isAuthenticated) {
-    isLoading.value = false
-    return
-  }
-
-  try {
-    const response = await fetch('http://localhost:8080/api/health')
-    if (response.ok) {
-      healthData.value = (await response.json()) as HealthResponse
-    }
-  } catch {
-    healthData.value = null
-  } finally {
-    isLoading.value = false
-  }
-})
 </script>
 
 <style scoped lang="scss" src="./DashboardView.scss"></style>

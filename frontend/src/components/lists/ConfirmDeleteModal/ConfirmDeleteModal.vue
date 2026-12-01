@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="isOpen"
-    class="modal-overlay"
+    class="confirm-modal__overlay"
     role="alertdialog"
     aria-modal="true"
     aria-labelledby="confirm-delete-title"

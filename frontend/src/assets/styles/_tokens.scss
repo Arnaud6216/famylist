@@ -6,11 +6,14 @@
   --color-accent: #f76c6c;        // Corail chaleureux (Actions clés, boutons d'action)
   --color-brand-light: #fdecef;   // Rose poudré (Fond doux, badges de surprise)
   --color-success: #2e7d32;       // Vert Action (Réservations, statuts validés)
+  --color-success-hover: #256629; // Vert Action au survol
   --color-success-bg: #e8f5e9;    // Vert fond doux
   --color-warning: #ed6c02;       // Orange alerte
   --color-warning-bg: #fff4e5;
   --color-danger: #d32f2f;        // Rouge suppression
+  --color-danger-hover: #b71c1c;  // Rouge suppression au survol
   --color-danger-bg: #ffebee;
+  --color-overlay: rgba(0, 30, 55, 0.55); // Fond semi-transparent des modales
 
   // Neutres & Surfaces
   --color-bg: #f8fafc;            // Fond de page principal
