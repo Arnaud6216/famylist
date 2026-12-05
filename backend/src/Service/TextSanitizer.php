@@ -19,10 +19,12 @@ class TextSanitizer
      */
     public function sanitizePlainText(string $value): string
     {
-        $sanitized = strip_tags($this->htmlSanitizer->sanitize($value));
+        // Échappe les '&' avant HtmlSanitizerInterface pour éviter la réinterprétation d'entités HTML5 (ex: &region en URL)
+        $prepared = str_replace('&', '&amp;', $value);
+        $sanitized = strip_tags($this->htmlSanitizer->sanitize($prepared));
         $restored = str_replace(
-            ['&amp;', '&#38;', '&#039;', '&apos;', '&quot;', '&#34;'],
-            ['&', '&', "'", "'", '"', '"'],
+            ['&#61;', '&amp;', '&#38;', '&#039;', '&#39;', '&apos;', '&quot;', '&#34;'],
+            ['=', '&', '&', "'", "'", "'", '"', '"'],
             $sanitized
         );
 

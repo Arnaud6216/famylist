@@ -195,7 +195,7 @@ class WishControllerTest extends WebTestCase
         $this->assertArrayHasKey('pictureUrl', $data['errors']);
     }
 
-    public function testCreateWishSanitizesXssPayloads(): void
+    public function testCreateWishSanitizesXssPayloadsAndPreservesQueryStrings(): void
     {
         $arnaud = $this->createTestUser();
         $list = $this->createTestList($arnaud);
@@ -210,16 +210,20 @@ class WishControllerTest extends WebTestCase
             json_encode([
                 'title' => '<script>alert("xss")</script><b>Livre SF</b> & BD',
                 'comment' => '<img src=x onerror=alert(1)>Édition & reliée',
+                'websiteUrl' => 'https://example.com/item?a=1&region=fr<script>alert(1)</script>',
+                'pictureUrl' => 'https://cdn.example.com/img?w=400&copy=1<b></b>',
             ], JSON_THROW_ON_ERROR)
         );
 
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_CREATED, $response->getStatusCode());
 
-        /** @var array{wish: array{title: string, comment: ?string}} $data */
+        /** @var array{wish: array{title: string, comment: ?string, websiteUrl: ?string, pictureUrl: ?string}} $data */
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Livre SF & BD', $data['wish']['title']);
         $this->assertSame('Édition & reliée', $data['wish']['comment']);
+        $this->assertSame('https://example.com/item?a=1&region=fr', $data['wish']['websiteUrl']);
+        $this->assertSame('https://cdn.example.com/img?w=400&copy=1', $data['wish']['pictureUrl']);
     }
 
     public function testIndexReturnsPaginatedWishesForOwner(): void

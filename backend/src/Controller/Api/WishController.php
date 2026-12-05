@@ -12,6 +12,7 @@ use App\Exception\WishNotFoundException;
 use App\Security\Voter\ListVoter;
 use App\Security\Voter\WishVoter;
 use App\Service\GiftListService;
+use App\Service\TextSanitizer;
 use App\Service\WishService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,9 +27,12 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 #[IsGranted('ROLE_USER')]
 class WishController extends AbstractController
 {
+    private const ALLOWED_UPDATE_FIELDS = ['title', 'comment', 'price', 'websiteUrl', 'pictureUrl'];
+
     public function __construct(
         private readonly WishService $wishService,
         private readonly GiftListService $giftListService,
+        private readonly TextSanitizer $textSanitizer,
         private readonly SerializerInterface $serializer,
         private readonly NormalizerInterface $normalizer,
         private readonly ValidatorInterface $validator,
@@ -38,7 +42,7 @@ class WishController extends AbstractController
     #[Route('/api/lists/{listId}/wishes', name: 'api_list_wishes_index', requirements: ['listId' => '\d+'], methods: ['GET'])]
     public function index(int $listId, Request $request): JsonResponse
     {
-        $giftList = $this->getAuthorizedList($listId, ListVoter::VIEW);
+        $giftList = $this->resolveAuthorized(fn (): GiftList => $this->giftListService->findByIdOrFail($listId), ListVoter::VIEW);
         if ($giftList instanceof JsonResponse) {
             return $giftList;
         }
@@ -57,17 +61,17 @@ class WishController extends AbstractController
     #[Route('/api/lists/{listId}/wishes', name: 'api_list_wishes_create', requirements: ['listId' => '\d+'], methods: ['POST'])]
     public function create(int $listId, Request $request): JsonResponse
     {
-        $giftList = $this->getAuthorizedList($listId, ListVoter::EDIT);
+        $giftList = $this->resolveAuthorized(fn (): GiftList => $this->giftListService->findByIdOrFail($listId), ListVoter::EDIT);
         if ($giftList instanceof JsonResponse) {
             return $giftList;
         }
 
-        $parsed = $this->parseAndValidate($request, ['Default', 'create'], false);
-        if ($parsed instanceof JsonResponse) {
-            return $parsed;
+        $dto = $this->parseAndValidate($request, ['Default', 'create'], false);
+        if ($dto instanceof JsonResponse) {
+            return $dto;
         }
 
-        $wish = $this->wishService->create($giftList, $parsed['dto']);
+        $wish = $this->wishService->create($giftList, $dto);
 
         return new JsonResponse([
             'message' => 'Souhait ajouté avec succès.',
@@ -78,7 +82,7 @@ class WishController extends AbstractController
     #[Route('/api/wishes/{id}', name: 'api_wishes_update', requirements: ['id' => '\d+'], methods: ['PUT', 'PATCH'])]
     public function update(int $id, Request $request): JsonResponse
     {
-        $wish = $this->getAuthorizedWish($id, WishVoter::EDIT);
+        $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::EDIT);
         if ($wish instanceof JsonResponse) {
             return $wish;
         }
@@ -86,16 +90,12 @@ class WishController extends AbstractController
         $isPartial = 'PATCH' === $request->getMethod();
         $groups = $isPartial ? ['Default', 'partial'] : ['Default', 'replace'];
 
-        $parsed = $this->parseAndValidate($request, $groups, $isPartial);
-        if ($parsed instanceof JsonResponse) {
-            return $parsed;
+        $dto = $this->parseAndValidate($request, $groups, $isPartial);
+        if ($dto instanceof JsonResponse) {
+            return $dto;
         }
 
-        $payload = $parsed['payload'];
-        $allowedKeys = ['title', 'comment', 'price', 'websiteUrl', 'pictureUrl'];
-        $hasAnyField = count(array_intersect($allowedKeys, array_keys($payload))) > 0;
-
-        if ($isPartial && !$hasAnyField) {
+        if ($isPartial && !$dto->hasAnyProvidedField(self::ALLOWED_UPDATE_FIELDS)) {
             return new JsonResponse([
                 'message' => 'Données non conformes.',
                 'errors' => [
@@ -104,7 +104,7 @@ class WishController extends AbstractController
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $updatedWish = $this->wishService->update($wish, $parsed['dto'], $isPartial, $payload);
+        $updatedWish = $this->wishService->update($wish, $dto, $isPartial);
 
         return new JsonResponse([
             'message' => 'Souhait mis à jour avec succès.',
@@ -115,7 +115,7 @@ class WishController extends AbstractController
     #[Route('/api/wishes/{id}', name: 'api_wishes_delete', requirements: ['id' => '\d+'], methods: ['DELETE'])]
     public function delete(int $id): JsonResponse
     {
-        $wish = $this->getAuthorizedWish($id, WishVoter::DELETE);
+        $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::DELETE);
         if ($wish instanceof JsonResponse) {
             return $wish;
         }
@@ -127,38 +127,30 @@ class WishController extends AbstractController
         ], Response::HTTP_OK);
     }
 
-    private function getAuthorizedList(int $listId, string $permission): GiftList|JsonResponse
+    /**
+     * @template T of GiftList|Wish
+     *
+     * @param callable(): T $finder
+     *
+     * @return T|JsonResponse
+     */
+    private function resolveAuthorized(callable $finder, string $permission): GiftList|Wish|JsonResponse
     {
         try {
-            $giftList = $this->giftListService->findByIdOrFail($listId);
-        } catch (GiftListNotFoundException $e) {
+            $resource = $finder();
+        } catch (GiftListNotFoundException|WishNotFoundException $e) {
             return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         }
 
-        $this->denyAccessUnlessGranted($permission, $giftList);
+        $this->denyAccessUnlessGranted($permission, $resource);
 
-        return $giftList;
-    }
-
-    private function getAuthorizedWish(int $id, string $permission): Wish|JsonResponse
-    {
-        try {
-            $wish = $this->wishService->findByIdOrFail($id);
-        } catch (WishNotFoundException $e) {
-            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
-        }
-
-        $this->denyAccessUnlessGranted($permission, $wish);
-
-        return $wish;
+        return $resource;
     }
 
     /**
      * @param list<string> $groups
-     *
-     * @return array{dto: WishDTO, payload: array<string, mixed>}|JsonResponse
      */
-    private function parseAndValidate(Request $request, array $groups, bool $isPartial): array|JsonResponse
+    private function parseAndValidate(Request $request, array $groups, bool $isPartial): WishDTO|JsonResponse
     {
         $content = $request->getContent();
         if ('' === $content) {
@@ -183,23 +175,14 @@ class WishController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        if (null !== $dto->title) {
-            $dto->title = trim($dto->title);
-        }
+        /** @var list<string> $providedFields */
+        $providedFields = array_values(array_filter(array_keys($decoded), 'is_string'));
+        $dto->markProvidedFields($providedFields);
+        $dto->sanitizeWith($this->textSanitizer);
 
-        $dto->comment = $this->normalizeOptionalString($dto->comment);
-        $dto->websiteUrl = $this->normalizeOptionalString($dto->websiteUrl);
-        $dto->pictureUrl = $this->normalizeOptionalString($dto->pictureUrl);
-
-        if ('' === $dto->price) {
-            $dto->price = null;
-        }
-
-        /** @var array<string, mixed> $payload */
-        $payload = $decoded;
         $errors = [];
 
-        if ($isPartial && array_key_exists('title', $payload) && null === $dto->title) {
+        if ($isPartial && $dto->hasProvidedField('title') && null === $dto->title) {
             $errors['title'][] = 'Le titre du souhait ne peut pas être vide.';
         }
 
@@ -217,21 +200,7 @@ class WishController extends AbstractController
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        return [
-            'dto' => $dto,
-            'payload' => $payload,
-        ];
-    }
-
-    private function normalizeOptionalString(?string $value): ?string
-    {
-        if (null === $value) {
-            return null;
-        }
-
-        $trimmed = trim($value);
-
-        return '' === $trimmed ? null : $trimmed;
+        return $dto;
     }
 
     /**

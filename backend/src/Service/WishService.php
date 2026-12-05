@@ -65,13 +65,15 @@ class WishService
      */
     public function create(GiftList $giftList, WishDTO $dto): Wish
     {
+        $dto->sanitizeWith($this->textSanitizer);
+
         $wish = new Wish();
         $wish->setGiftList($giftList);
-        $wish->setTitle($this->textSanitizer->sanitizePlainText((string) $dto->title));
-        $wish->setComment($this->textSanitizer->sanitizeNullablePlainText($dto->comment));
+        $wish->setTitle((string) $dto->title);
+        $wish->setComment($dto->comment);
         $wish->setPrice($this->normalizePrice($dto->price));
-        $wish->setWebsiteUrl($this->textSanitizer->sanitizeNullablePlainText($dto->websiteUrl));
-        $wish->setPictureUrl($this->textSanitizer->sanitizeNullablePlainText($dto->pictureUrl));
+        $wish->setWebsiteUrl($dto->websiteUrl);
+        $wish->setPictureUrl($dto->pictureUrl);
 
         $this->entityManager->persist($wish);
         $this->entityManager->flush();
@@ -81,29 +83,29 @@ class WishService
 
     /**
      * Met à jour les champs d'un souhait existant après sanitisation.
-     *
-     * @param array<string, mixed> $presentFields Clés explicitement transmises dans la requête
      */
-    public function update(Wish $wish, WishDTO $dto, bool $isPartial, array $presentFields): Wish
+    public function update(Wish $wish, WishDTO $dto, bool $isPartial = false): Wish
     {
+        $dto->sanitizeWith($this->textSanitizer);
+
         if (null !== $dto->title) {
-            $wish->setTitle($this->textSanitizer->sanitizePlainText($dto->title));
+            $wish->setTitle($dto->title);
         }
 
-        if (!$isPartial || array_key_exists('comment', $presentFields)) {
-            $wish->setComment($this->textSanitizer->sanitizeNullablePlainText($dto->comment));
+        if (!$isPartial || $dto->hasProvidedField('comment')) {
+            $wish->setComment($dto->comment);
         }
 
-        if (!$isPartial || array_key_exists('price', $presentFields)) {
+        if (!$isPartial || $dto->hasProvidedField('price')) {
             $wish->setPrice($this->normalizePrice($dto->price));
         }
 
-        if (!$isPartial || array_key_exists('websiteUrl', $presentFields)) {
-            $wish->setWebsiteUrl($this->textSanitizer->sanitizeNullablePlainText($dto->websiteUrl));
+        if (!$isPartial || $dto->hasProvidedField('websiteUrl')) {
+            $wish->setWebsiteUrl($dto->websiteUrl);
         }
 
-        if (!$isPartial || array_key_exists('pictureUrl', $presentFields)) {
-            $wish->setPictureUrl($this->textSanitizer->sanitizeNullablePlainText($dto->pictureUrl));
+        if (!$isPartial || $dto->hasProvidedField('pictureUrl')) {
+            $wish->setPictureUrl($dto->pictureUrl);
         }
 
         $this->entityManager->flush();

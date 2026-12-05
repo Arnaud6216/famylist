@@ -8,6 +8,7 @@ use App\Repository\WishRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: WishRepository::class)]
 #[ORM\Table(name: 'wishes')]
@@ -22,6 +23,8 @@ class Wish
 
     #[ORM\Column(type: 'string', length: 255)]
     #[Groups(['wish:read'])]
+    #[Assert\NotBlank(message: 'Le titre du souhait est obligatoire.')]
+    #[Assert\Length(max: 255, maxMessage: 'Le titre ne peut pas dépasser {{ limit }} caractères.')]
     private ?string $title = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
@@ -30,14 +33,25 @@ class Wish
 
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, nullable: true)]
     #[Groups(['wish:read'])]
+    #[Assert\PositiveOrZero(message: 'Le prix doit être positif ou nul.')]
     private ?string $price = null;
 
     #[ORM\Column(name: 'website_url', type: Types::TEXT, nullable: true)]
     #[Groups(['wish:read'])]
+    #[Assert\Url(
+        protocols: ['http', 'https'],
+        requireTld: true,
+        message: 'Le lien marchand doit être une URL valide (http:// ou https://).'
+    )]
     private ?string $websiteUrl = null;
 
     #[ORM\Column(name: 'picture_url', type: Types::TEXT, nullable: true)]
     #[Groups(['wish:read'])]
+    #[Assert\Url(
+        protocols: ['http', 'https'],
+        requireTld: true,
+        message: "L'URL de l'image doit être une URL valide (http:// ou https://)."
+    )]
     private ?string $pictureUrl = null;
 
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
@@ -171,5 +185,10 @@ class Wish
         $this->giftList = $giftList;
 
         return $this;
+    }
+
+    public function isOwnedBy(User $user): bool
+    {
+        return $this->giftList?->getUser()?->getId() === $user->getId();
     }
 }

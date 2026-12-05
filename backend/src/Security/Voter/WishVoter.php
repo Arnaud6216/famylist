@@ -14,13 +14,12 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  */
 class WishVoter extends Voter
 {
-    public const VIEW = 'WISH_VIEW';
     public const EDIT = 'WISH_EDIT';
     public const DELETE = 'WISH_DELETE';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return in_array($attribute, [self::VIEW, self::EDIT, self::DELETE], true)
+        return in_array($attribute, [self::EDIT, self::DELETE], true)
             && $subject instanceof Wish;
     }
 
@@ -35,6 +34,6 @@ class WishVoter extends Voter
         /** @var Wish $wish */
         $wish = $subject;
 
-        return $wish->getGiftList()?->getUser()?->getId() === $user->getId();
+        return $wish->isOwnedBy($user);
     }
 }
