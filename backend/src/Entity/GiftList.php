@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\GiftListRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 
@@ -35,9 +37,16 @@ class GiftList
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'user_id', nullable: false, onDelete: 'CASCADE')]
     private ?User $user = null;
 
+    /**
+     * @var Collection<int, Wish>
+     */
+    #[ORM\OneToMany(targetEntity: Wish::class, mappedBy: 'giftList', cascade: ['remove'], orphanRemoval: true)]
+    private Collection $wishes;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
+        $this->wishes = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -91,5 +100,13 @@ class GiftList
         $this->user = $user;
 
         return $this;
+    }
+
+    /**
+     * @return Collection<int, Wish>
+     */
+    public function getWishes(): Collection
+    {
+        return $this->wishes;
     }
 }

@@ -13,16 +13,27 @@ describe('GiftListCard', () => {
   it('renders list title, description and formatted date', () => {
     const wrapper = mount(GiftListCard, {
       props: { list: sampleList },
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
     })
 
     expect(wrapper.find('.gift-list-card__title').text()).toBe('Noël 2026')
     expect(wrapper.find('.gift-list-card__description').text()).toBe('Cadeaux pour toute la famille')
     expect(wrapper.find('.gift-list-card__date').text()).toContain('décembre 2026')
+    expect(wrapper.find('.gift-list-card__btn--open').text()).toBe('Ouvrir')
   })
 
   it('emits edit and delete events when clicking action buttons', async () => {
     const wrapper = mount(GiftListCard, {
       props: { list: sampleList },
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
     })
 
     await wrapper.find('.gift-list-card__btn--edit').trigger('click')
