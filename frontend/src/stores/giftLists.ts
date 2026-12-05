@@ -1,64 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { requestJson } from '@/utils/api'
 import type { GiftList, GiftListMutationResult, GiftListPayload } from '@/types/giftList'
-
-interface ApiRequestResult<T> {
-  ok: boolean
-  data: T | null
-  message?: string
-  errors?: Record<string, string[] | string>
-}
 
 export const useGiftListsStore = defineStore('giftLists', () => {
   const lists = ref<GiftList[]>([])
   const isLoading = ref<boolean>(false)
   const error = ref<string | null>(null)
-
-  const apiBaseUrl =
-    (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:8080'
-
-  async function requestJson<T>(
-    path: string,
-    options: RequestInit,
-    fallbackErrorMessage: string
-  ): Promise<ApiRequestResult<T>> {
-    try {
-      const response = await fetch(`${apiBaseUrl}${path}`, {
-        ...options,
-        headers: {
-          Accept: 'application/json',
-          ...options.headers,
-        },
-        credentials: 'include',
-      })
-
-      const body = (await response.json().catch(() => ({}))) as T & {
-        message?: string
-        errors?: Record<string, string[] | string>
-      }
-
-      if (response.ok) {
-        return {
-          ok: true,
-          data: body,
-          message: body.message,
-        }
-      }
-
-      return {
-        ok: false,
-        data: null,
-        message: body.message || fallbackErrorMessage,
-        errors: body.errors,
-      }
-    } catch {
-      return {
-        ok: false,
-        data: null,
-        message: 'Impossible de contacter le serveur. Veuillez vérifier votre connexion.',
-      }
-    }
-  }
 
   async function fetchLists(): Promise<void> {
     isLoading.value = true

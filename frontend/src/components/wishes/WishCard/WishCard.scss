@@ -1,0 +1,141 @@
+@use '@/assets/styles/mixins' as *;
+
+.wish-card {
+  @include card-surface;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  &__media {
+    width: 100%;
+    height: 170px;
+    background: var(--color-bg-alt);
+    overflow: hidden;
+  }
+
+  &__image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &__body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1.25rem 1.35rem 1rem;
+  }
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__title {
+    font-family: var(--font-heading);
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    line-height: 1.35;
+    word-break: break-word;
+  }
+
+  &__price {
+    flex-shrink: 0;
+    padding: 0.25rem 0.65rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-alt);
+    color: var(--color-primary);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  &__comment {
+    font-size: 0.9rem;
+    color: var(--color-text-body);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__link {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-primary-light);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.75rem 1.35rem 1.25rem;
+    border-top: 1px solid var(--color-border-light);
+  }
+
+  &__btn {
+    flex: 1;
+    min-height: 44px;
+    padding: 0.55rem 0.9rem;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    transition: all var(--transition-fast);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    &--edit {
+      color: var(--color-primary-light);
+      border-color: var(--color-primary-light);
+
+      &:hover {
+        background: var(--color-bg-alt);
+        color: var(--color-primary);
+        border-color: var(--color-primary);
+      }
+    }
+
+    &--delete {
+      color: var(--color-danger);
+      border-color: var(--color-danger-bg);
+      background: var(--color-danger-bg);
+
+      &:hover {
+        background: var(--color-danger);
+        color: var(--color-surface);
+        border-color: var(--color-danger);
+      }
+    }
+  }
+}

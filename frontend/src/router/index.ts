@@ -28,6 +28,12 @@ const router = createRouter({
       component: () => import('@/views/Profile/ProfileView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/lists/:id',
+      name: 'list-detail',
+      component: () => import('@/views/ListDetail/ListDetailView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

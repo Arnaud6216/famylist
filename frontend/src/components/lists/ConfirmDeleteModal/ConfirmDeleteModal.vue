@@ -9,14 +9,14 @@
   >
     <div class="confirm-modal">
       <h2 id="confirm-delete-title" class="confirm-modal__title">
-        Supprimer cette liste ?
+        {{ title }}
       </h2>
       <p class="confirm-modal__message">
-        Vous êtes sur le point de supprimer définitivement la liste
+        Vous êtes sur le point de supprimer définitivement {{ itemLabel }}
         <strong>« {{ listTitle }} »</strong>.
       </p>
       <p class="confirm-modal__warning">
-        Cette action est irréversible : tous les souhaits associés à cette liste seront également supprimés.
+        {{ warning }}
       </p>
 
       <div
@@ -51,12 +51,25 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
-  isOpen: boolean
-  listTitle: string
-  isSubmitting?: boolean
-  error?: string | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    isOpen: boolean
+    listTitle: string
+    title?: string
+    itemLabel?: string
+    warning?: string
+    isSubmitting?: boolean
+    error?: string | null
+  }>(),
+  {
+    title: 'Supprimer cette liste ?',
+    itemLabel: 'la liste',
+    warning:
+      'Cette action est irréversible : tous les souhaits associés à cette liste seront également supprimés.',
+    isSubmitting: false,
+    error: null,
+  }
+)
 
 const emit = defineEmits<{
   close: []
