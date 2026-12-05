@@ -13,7 +13,7 @@
       </h2>
       <p class="confirm-modal__message">
         Vous êtes sur le point de supprimer définitivement {{ itemLabel }}
-        <strong>« {{ listTitle }} »</strong>.
+        <strong>« {{ displayedItemTitle }} »</strong>.
       </p>
       <p class="confirm-modal__warning">
         {{ warning }}
@@ -51,10 +51,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+
 const props = withDefaults(
   defineProps<{
     isOpen: boolean
-    listTitle: string
+    itemTitle?: string
+    listTitle?: string
     title?: string
     itemLabel?: string
     warning?: string
@@ -62,6 +65,8 @@ const props = withDefaults(
     error?: string | null
   }>(),
   {
+    itemTitle: undefined,
+    listTitle: undefined,
     title: 'Supprimer cette liste ?',
     itemLabel: 'la liste',
     warning:
@@ -70,6 +75,8 @@ const props = withDefaults(
     error: null,
   }
 )
+
+const displayedItemTitle = computed(() => props.itemTitle ?? props.listTitle ?? '')
 
 const emit = defineEmits<{
   close: []

@@ -112,4 +112,43 @@ describe('useWishesStore', () => {
     expect(deleteResult.success).toBe(true)
     expect(store.wishes).toHaveLength(0)
   })
+
+  it('loads additional pages with loadMoreWishes', async () => {
+    const wishPage2 = { ...sampleWish, id: 11, title: 'Souhait page 2' }
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ list: sampleList }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            wishes: [sampleWish],
+            pagination: { page: 1, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            wishes: [wishPage2],
+            pagination: { page: 2, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+    )
+
+    const store = useWishesStore()
+    await store.fetchListWithWishes(1)
+
+    expect(store.hasMore).toBe(true)
+
+    await store.loadMoreWishes(1)
+
+    expect(store.wishes).toHaveLength(2)
+    expect(store.wishes[1]?.title).toBe('Souhait page 2')
+    expect(store.hasMore).toBe(false)
+  })
 })

@@ -16,6 +16,13 @@ export interface WishPayload {
   pictureUrl?: string | null
 }
 
+export interface WishPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
 export interface WishMutationResult {
   success: boolean
   wish?: Wish

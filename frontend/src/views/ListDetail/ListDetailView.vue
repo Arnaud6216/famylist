@@ -26,17 +26,17 @@
     </header>
 
     <main class="list-detail-page__content">
-      <router-link to="/" class="list-detail__back-link">
+      <router-link to="/" class="list-detail-page__back-link">
         ← Retour à mes listes
       </router-link>
 
-      <div v-if="wishesStore.isLoading" class="list-detail__state">
+      <div v-if="wishesStore.isLoading" class="list-detail-page__state">
         Chargement de la liste et de ses souhaits...
       </div>
 
       <div
         v-else-if="wishesStore.error"
-        class="list-detail__alert list-detail__alert--error"
+        class="list-detail-page__alert list-detail-page__alert--error"
         role="alert"
       >
         {{ wishesStore.error }}
@@ -64,7 +64,7 @@
 
         <div
           v-if="feedbackMessage"
-          class="list-detail__alert list-detail__alert--success"
+          class="list-detail-page__alert list-detail-page__alert--success"
           role="status"
           aria-live="polite"
         >
@@ -73,9 +73,9 @@
 
         <div
           v-if="wishesStore.wishes.length === 0"
-          class="list-detail__empty"
+          class="list-detail-page__empty"
         >
-          <p class="list-detail__empty-text">
+          <p class="list-detail-page__empty-text">
             Cette liste ne contient aucun souhait pour le moment.
           </p>
           <button
@@ -87,15 +87,29 @@
           </button>
         </div>
 
-        <div v-else class="wishes-grid">
-          <WishCard
-            v-for="wish in wishesStore.wishes"
-            :key="wish.id"
-            :wish="wish"
-            @edit="openEditModal"
-            @delete="openDeleteModal"
-          />
-        </div>
+        <template v-else>
+          <div class="wishes-grid">
+            <WishCard
+              v-for="wish in wishesStore.wishes"
+              :key="wish.id"
+              :wish="wish"
+              @edit="openEditModal"
+              @delete="openDeleteModal"
+            />
+          </div>
+
+          <div v-if="wishesStore.hasMore" class="wishes-section__pagination">
+            <button
+              type="button"
+              class="wishes-section__load-more-btn"
+              :disabled="wishesStore.isLoadingMore"
+              :aria-busy="wishesStore.isLoadingMore"
+              @click="handleLoadMore"
+            >
+              {{ wishesStore.isLoadingMore ? 'Chargement...' : 'Charger plus de souhaits' }}
+            </button>
+          </div>
+        </template>
       </section>
     </main>
 
@@ -111,7 +125,7 @@
 
     <ConfirmDeleteModal
       :is-open="!!wishBeingDeleted"
-      :list-title="wishBeingDeleted?.title ?? ''"
+      :item-title="wishBeingDeleted?.title ?? ''"
       title="Supprimer ce souhait ?"
       item-label="le souhait"
       warning="Cette action est irréversible : ce souhait sera définitivement retiré de votre liste."
@@ -228,6 +242,11 @@ async function handleDeleteConfirm(): Promise<void> {
   }
 }
 
+async function handleLoadMore(): Promise<void> {
+  if (!Number.isInteger(listId.value) || listId.value <= 0) return
+  await wishesStore.loadMoreWishes(listId.value)
+}
+
 async function handleLogout(): Promise<void> {
   await authStore.logout()
   wishesStore.resetWishes()
@@ -240,7 +259,7 @@ watch(
     feedbackMessage.value = null
     if (!Number.isInteger(id) || id <= 0) {
       wishesStore.resetWishes()
-      wishesStore.error = 'Identifiant de liste invalide.'
+      wishesStore.setError('Identifiant de liste invalide.')
       return
     }
     void wishesStore.fetchListWithWishes(id)

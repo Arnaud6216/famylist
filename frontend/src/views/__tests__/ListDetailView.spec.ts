@@ -97,4 +97,45 @@ describe('ListDetailView', () => {
 
     expect(deleteSpy).toHaveBeenCalledWith(21)
   })
+
+  it('renders and triggers load-more button when pagination has more pages', async () => {
+    const wishesStore = useWishesStore()
+    vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
+      wishesStore.currentList = {
+        id: 5,
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      wishesStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: '25.00',
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+        },
+      ]
+      wishesStore.pagination = { page: 1, limit: 20, total: 25, totalPages: 2 }
+    })
+
+    const loadMoreSpy = vi.spyOn(wishesStore, 'loadMoreWishes').mockResolvedValue()
+
+    const wrapper = mount(ListDetailView, {
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    const loadMoreBtn = wrapper.find('.wishes-section__load-more-btn')
+    expect(loadMoreBtn.exists()).toBe(true)
+    await loadMoreBtn.trigger('click')
+    expect(loadMoreSpy).toHaveBeenCalledWith(5)
+  })
 })

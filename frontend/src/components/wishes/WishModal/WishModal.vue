@@ -150,9 +150,8 @@
             v-model="comment"
             rows="3"
             class="wish-modal__textarea"
-            :class="{ 'wish-modal__input--error': !!getFieldError('comment') }"
+            :class="{ 'wish-modal__textarea--error': !!getFieldError('comment') }"
             placeholder="Taille, couleur, édition reliée..."
-            maxlength="2000"
             :aria-invalid="!!getFieldError('comment')"
             :aria-describedby="getFieldError('comment') ? 'wish-comment-error' : undefined"
             @input="clearFieldError('comment')"
@@ -285,8 +284,6 @@ function validate(): boolean {
 
   if (!trimmedTitle) {
     localErrors.value.title = 'Le titre du souhait est obligatoire.'
-  } else if (trimmedTitle.length < 2) {
-    localErrors.value.title = 'Le titre doit contenir au moins 2 caractères.'
   } else if (trimmedTitle.length > 255) {
     localErrors.value.title = 'Le titre ne peut pas dépasser 255 caractères.'
   }
@@ -309,10 +306,6 @@ function validate(): boolean {
   const trimmedPicture = pictureUrl.value.trim()
   if (trimmedPicture !== '' && !isValidHttpUrl(trimmedPicture)) {
     localErrors.value.pictureUrl = "L'URL de l'image doit être une URL valide (http:// ou https://)."
-  }
-
-  if (comment.value.trim().length > 2000) {
-    localErrors.value.comment = 'Le commentaire ne peut pas dépasser 2000 caractères.'
   }
 
   return Object.keys(localErrors.value).length === 0
