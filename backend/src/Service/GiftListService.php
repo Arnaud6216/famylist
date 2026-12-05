@@ -10,14 +10,13 @@ use App\Entity\User;
 use App\Exception\GiftListNotFoundException;
 use App\Repository\GiftListRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 
 class GiftListService
 {
     public function __construct(
         private readonly GiftListRepository $giftListRepository,
         private readonly EntityManagerInterface $entityManager,
-        private readonly HtmlSanitizerInterface $htmlSanitizer,
+        private readonly TextSanitizer $textSanitizer,
     ) {
     }
 
@@ -67,8 +66,8 @@ class GiftListService
     public function create(User $owner, GiftListDTO $dto): GiftList
     {
         $giftList = new GiftList();
-        $giftList->setTitle($this->sanitizePlainText((string) $dto->title));
-        $giftList->setDescription($this->sanitizeNullableDescription($dto->description));
+        $giftList->setTitle($this->textSanitizer->sanitizePlainText((string) $dto->title));
+        $giftList->setDescription($this->textSanitizer->sanitizeNullablePlainText($dto->description));
         $giftList->setUser($owner);
 
         $this->entityManager->persist($giftList);
@@ -83,11 +82,11 @@ class GiftListService
     public function update(GiftList $giftList, GiftListDTO $dto, bool $shouldUpdateDescription): GiftList
     {
         if (null !== $dto->title) {
-            $giftList->setTitle($this->sanitizePlainText($dto->title));
+            $giftList->setTitle($this->textSanitizer->sanitizePlainText($dto->title));
         }
 
         if ($shouldUpdateDescription) {
-            $giftList->setDescription($this->sanitizeNullableDescription($dto->description));
+            $giftList->setDescription($this->textSanitizer->sanitizeNullablePlainText($dto->description));
         }
 
         $this->entityManager->flush();
@@ -102,31 +101,5 @@ class GiftListService
     {
         $this->entityManager->remove($giftList);
         $this->entityManager->flush();
-    }
-
-    private function sanitizePlainText(string $value): string
-    {
-        // HtmlSanitizer supprime les balises dangereuses et leur contenu (<script>, <style>, etc.)
-        // puis strip_tags retire les éventuelles balises de mise en forme restantes (ex: <b>)
-        $sanitized = strip_tags($this->htmlSanitizer->sanitize($value));
-        // Rétablit les guillemets/esperluettes courants sans jamais décoder &lt; ou &gt;
-        $restored = str_replace(
-            ['&amp;', '&#38;', '&#039;', '&apos;', '&quot;', '&#34;'],
-            ['&', '&', "'", "'", '"', '"'],
-            $sanitized
-        );
-
-        return trim($restored);
-    }
-
-    private function sanitizeNullableDescription(?string $description): ?string
-    {
-        if (null === $description) {
-            return null;
-        }
-
-        $sanitized = $this->sanitizePlainText($description);
-
-        return '' === $sanitized ? null : $sanitized;
     }
 }

@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\DTO\WishDTO;
+use App\Entity\GiftList;
+use App\Entity\Wish;
+use App\Exception\WishNotFoundException;
+use App\Repository\WishRepository;
+use Doctrine\ORM\EntityManagerInterface;
+
+class WishService
+{
+    public function __construct(
+        private readonly WishRepository $wishRepository,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly TextSanitizer $textSanitizer,
+    ) {
+    }
+
+    /**
+     * Récupère les souhaits paginés d'une liste avec métadonnées de pagination.
+     *
+     * @return array{
+     *     wishes: list<Wish>,
+     *     pagination: array{page: int, limit: int, total: int, totalPages: int}
+     * }
+     */
+    public function getListWishes(GiftList $giftList, int $page = 1, int $limit = 20): array
+    {
+        $total = $this->wishRepository->countByList($giftList);
+        $totalPages = max(1, (int) ceil($total / $limit));
+        $wishes = $this->wishRepository->findPaginatedByList($giftList, $page, $limit);
+
+        return [
+            'wishes' => $wishes,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'totalPages' => $totalPages,
+            ],
+        ];
+    }
+
+    /**
+     * Recherche un souhait par son identifiant ou lève une exception métier s'il est absent.
+     *
+     * @throws WishNotFoundException
+     */
+    public function findByIdOrFail(int $id): Wish
+    {
+        $wish = $this->wishRepository->find($id);
+        if (!$wish) {
+            throw new WishNotFoundException('Souhait introuvable.');
+        }
+
+        return $wish;
+    }
+
+    /**
+     * Crée un nouveau souhait rattaché à la liste après sanitisation complète des entrées.
+     */
+    public function create(GiftList $giftList, WishDTO $dto): Wish
+    {
+        $wish = new Wish();
+        $wish->setGiftList($giftList);
+        $wish->setTitle($this->textSanitizer->sanitizePlainText((string) $dto->title));
+        $wish->setComment($this->textSanitizer->sanitizeNullablePlainText($dto->comment));
+        $wish->setPrice($this->normalizePrice($dto->price));
+        $wish->setWebsiteUrl($this->textSanitizer->sanitizeNullablePlainText($dto->websiteUrl));
+        $wish->setPictureUrl($this->textSanitizer->sanitizeNullablePlainText($dto->pictureUrl));
+
+        $this->entityManager->persist($wish);
+        $this->entityManager->flush();
+
+        return $wish;
+    }
+
+    /**
+     * Met à jour les champs d'un souhait existant après sanitisation.
+     *
+     * @param array<string, mixed> $presentFields Clés explicitement transmises dans la requête
+     */
+    public function update(Wish $wish, WishDTO $dto, bool $isPartial, array $presentFields): Wish
+    {
+        if (null !== $dto->title) {
+            $wish->setTitle($this->textSanitizer->sanitizePlainText($dto->title));
+        }
+
+        if (!$isPartial || array_key_exists('comment', $presentFields)) {
+            $wish->setComment($this->textSanitizer->sanitizeNullablePlainText($dto->comment));
+        }
+
+        if (!$isPartial || array_key_exists('price', $presentFields)) {
+            $wish->setPrice($this->normalizePrice($dto->price));
+        }
+
+        if (!$isPartial || array_key_exists('websiteUrl', $presentFields)) {
+            $wish->setWebsiteUrl($this->textSanitizer->sanitizeNullablePlainText($dto->websiteUrl));
+        }
+
+        if (!$isPartial || array_key_exists('pictureUrl', $presentFields)) {
+            $wish->setPictureUrl($this->textSanitizer->sanitizeNullablePlainText($dto->pictureUrl));
+        }
+
+        $this->entityManager->flush();
+
+        return $wish;
+    }
+
+    /**
+     * Supprime définitivement un souhait.
+     */
+    public function delete(Wish $wish): void
+    {
+        $this->entityManager->remove($wish);
+        $this->entityManager->flush();
+    }
+
+    private function normalizePrice(mixed $price): ?string
+    {
+        if (null === $price || '' === $price || !is_numeric($price)) {
+            return null;
+        }
+
+        return number_format((float) $price, 2, '.', '');
+    }
+}
