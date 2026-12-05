@@ -1,7 +1,14 @@
 <template>
   <article class="gift-list-card">
     <header class="gift-list-card__header">
-      <h2 class="gift-list-card__title">{{ list.title }}</h2>
+      <h2 class="gift-list-card__title">
+        <router-link
+          :to="{ name: 'list-detail', params: { id: list.id } }"
+          class="gift-list-card__title-link"
+        >
+          {{ list.title }}
+        </router-link>
+      </h2>
       <p class="gift-list-card__date">Créée le {{ formattedDate }}</p>
     </header>
 
@@ -19,6 +26,12 @@
     </p>
 
     <footer class="gift-list-card__actions">
+      <router-link
+        :to="{ name: 'list-detail', params: { id: list.id } }"
+        class="gift-list-card__btn gift-list-card__btn--open"
+      >
+        Ouvrir
+      </router-link>
       <button
         type="button"
         class="gift-list-card__btn gift-list-card__btn--edit"
