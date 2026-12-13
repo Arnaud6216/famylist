@@ -227,7 +227,10 @@ async function handleDeleteConfirm(): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
-  await logout(() => giftListsStore.resetLists())
+  // Le watcher ci-dessous vide déjà giftListsStore dès que isAuthenticated
+  // devient false (y compris si la session expire hors de ce bouton) ;
+  // inutile de le refaire via un afterRedirect.
+  await logout()
 }
 
 watch(

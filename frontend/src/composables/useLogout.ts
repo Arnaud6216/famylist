@@ -23,8 +23,8 @@ export function useLogout() {
     try {
       await authStore.logout()
     } finally {
-      isLoggingOut.value = false
       await router.push('/login')
+      isLoggingOut.value = false
       afterRedirect?.()
     }
   }

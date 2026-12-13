@@ -15,7 +15,7 @@ describe('useLogout', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
-    pushMock.mockClear()
+    pushMock.mockReset()
   })
 
   it('resets isLoggingOut and redirects to /login after a successful logout', async () => {
@@ -32,6 +32,33 @@ describe('useLogout', () => {
     expect(isLoggingOut.value).toBe(false)
     expect(pushMock).toHaveBeenCalledWith('/login')
     expect(afterRedirect).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps isLoggingOut true until the redirect to /login has actually resolved', async () => {
+    const authStore = useAuthStore()
+    vi.spyOn(authStore, 'logout').mockResolvedValue()
+
+    let resolvePush: () => void = () => {}
+    pushMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePush = resolve
+        })
+    )
+
+    const { isLoggingOut, logout } = useLogout()
+    const pending = logout()
+
+    // Laisse authStore.logout() (déjà résolu) se propager jusqu'au `finally`
+    // sans pour autant laisser router.push('/login') se résoudre.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(isLoggingOut.value).toBe(true)
+
+    resolvePush()
+    await pending
+
+    expect(isLoggingOut.value).toBe(false)
   })
 
   it('still resets isLoggingOut and redirects to /login even if the backend logout call fails', async () => {
