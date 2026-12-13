@@ -34,7 +34,7 @@
     </header>
 
     <main class="dashboard-page__content">
-      <section class="lists-section">
+      <section v-if="authStore.isAuthenticated" class="lists-section">
         <header class="lists-section__header">
           <div>
             <h1 class="lists-section__title">Mes listes de souhaits</h1>
