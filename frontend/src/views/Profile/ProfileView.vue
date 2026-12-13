@@ -391,13 +391,13 @@
 
 <script setup lang="ts">
 import { reactive, ref, computed, watchEffect } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useLogout } from '@/composables/useLogout'
 import PasswordCriteria from '@/components/auth/PasswordCriteria/PasswordCriteria.vue'
 import { isPasswordStrong } from '@/utils/password'
 
-const router = useRouter()
 const authStore = useAuthStore()
+const { logout } = useLogout()
 
 // ---------------------------------------------------------------------------
 // 1. Profil (Prénom, Nom, Email)
@@ -627,8 +627,7 @@ async function handlePasswordSubmit(): Promise<void> {
 // 3. Déconnexion
 // ---------------------------------------------------------------------------
 async function handleLogout(): Promise<void> {
-  await authStore.logout()
-  await router.push('/')
+  await logout()
 }
 </script>
 
