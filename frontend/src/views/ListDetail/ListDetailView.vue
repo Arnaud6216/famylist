@@ -249,8 +249,8 @@ async function handleLoadMore(): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   await authStore.logout()
-  wishesStore.resetWishes()
   await router.push('/login')
+  wishesStore.resetWishes()
 }
 
 watch(

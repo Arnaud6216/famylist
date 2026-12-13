@@ -6,7 +6,7 @@
         <span class="navbar__title">Famy<span class="navbar__title-accent">list</span></span>
       </div>
       <nav class="navbar__actions">
-        <template v-if="authStore.isAuthenticated">
+        <template v-if="authStore.isAuthenticated || isLoggingOut">
           <router-link to="/profile" class="navbar__user-greeting">
             Bonjour, <strong>{{ authStore.user?.firstName }}</strong> !
           </router-link>
@@ -136,6 +136,7 @@ const authStore = useAuthStore()
 const giftListsStore = useGiftListsStore()
 
 const feedbackMessage = ref<string | null>(null)
+const isLoggingOut = ref<boolean>(false)
 const isFormModalOpen = ref<boolean>(false)
 const listBeingEdited = ref<GiftList | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -224,6 +225,7 @@ async function handleDeleteConfirm(): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
+  isLoggingOut.value = true
   await authStore.logout()
   giftListsStore.resetLists()
   await router.push('/login')
