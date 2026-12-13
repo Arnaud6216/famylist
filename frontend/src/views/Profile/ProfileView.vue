@@ -628,7 +628,7 @@ async function handlePasswordSubmit(): Promise<void> {
 // ---------------------------------------------------------------------------
 async function handleLogout(): Promise<void> {
   await authStore.logout()
-  await router.push('/')
+  await router.push('/login')
 }
 </script>
 

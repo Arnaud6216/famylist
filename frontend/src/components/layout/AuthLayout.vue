@@ -97,7 +97,7 @@ defineProps<{
   }
 
   .auth-container {
-    max-width: 1040px;
+    max-width: 1200px;
     width: 100%;
     background: var(--color-surface);
     border-radius: 28px;
@@ -115,6 +115,12 @@ defineProps<{
       gap: 2rem;
       padding: 2rem 1.25rem;
       border-radius: 20px;
+    }
+
+    @include wide {
+      max-width: 1320px;
+      padding: 4.5rem 4rem;
+      gap: 4rem;
     }
   }
 
@@ -187,6 +193,10 @@ defineProps<{
       @include mobile {
         font-size: 1.65rem;
       }
+
+      @include wide {
+        font-size: 2.5rem;
+      }
     }
 
     &__desc {
@@ -197,6 +207,10 @@ defineProps<{
 
       @media (max-width: #{$breakpoint-desktop - 1px}) {
         margin-bottom: 0.5rem;
+      }
+
+      @include wide {
+        font-size: 1.1rem;
       }
     }
   }
@@ -242,12 +256,20 @@ defineProps<{
       font-weight: 700;
       color: var(--color-primary);
       margin-bottom: 0.2rem;
+
+      @include wide {
+        font-size: 1.05rem;
+      }
     }
 
     &__desc {
       font-size: 0.82rem;
       color: var(--color-text-muted);
       line-height: 1.45;
+
+      @include wide {
+        font-size: 0.92rem;
+      }
     }
   }
 
@@ -277,12 +299,20 @@ defineProps<{
       font-weight: 800;
       color: var(--color-primary);
       margin-bottom: 0.4rem;
+
+      @include wide {
+        font-size: 1.75rem;
+      }
     }
 
     &__subtitle {
       font-size: 0.85rem;
       color: var(--color-text-muted);
       line-height: 1.4;
+
+      @include wide {
+        font-size: 0.95rem;
+      }
     }
 
     &__footer {
@@ -290,6 +320,10 @@ defineProps<{
       text-align: center;
       font-size: 0.85rem;
       color: var(--color-text-muted);
+
+      @include wide {
+        font-size: 0.92rem;
+      }
     }
   }
 
@@ -315,6 +349,10 @@ defineProps<{
       font-size: 0.85rem;
       font-weight: 600;
       color: var(--color-primary);
+
+      @include wide {
+        font-size: 0.92rem;
+      }
     }
 
     &__required {
@@ -351,6 +389,11 @@ defineProps<{
       border: 1px solid #d8dee6;
       border-radius: 8px;
       transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+      @include wide {
+        padding: 0.8rem 1rem;
+        font-size: 1rem;
+      }
 
       &::placeholder {
         color: #94a3b8;
@@ -399,6 +442,11 @@ defineProps<{
     color: var(--color-surface);
     transition: background-color var(--transition-fast), transform var(--transition-fast);
     margin-top: 0.5rem;
+
+    @include wide {
+      padding: 0.9rem 1.5rem;
+      font-size: 1.05rem;
+    }
 
     &:hover:not(:disabled) {
       background: #c83232;

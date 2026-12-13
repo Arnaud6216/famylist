@@ -4,6 +4,7 @@
 $breakpoint-mobile: 480px;   // Smartphones (petits écrans)
 $breakpoint-tablet: 768px;   // Tablettes portrait (standard iPad à 768px)
 $breakpoint-desktop: 1024px; // Écrans d'ordinateurs et ordinateurs portables (dès 1024px)
+$breakpoint-wide: 1440px;    // Grands écrans desktop / moniteurs larges (dès 1440px)
 
 // Mixins ciblées
 @mixin mobile {
@@ -20,6 +21,12 @@ $breakpoint-desktop: 1024px; // Écrans d'ordinateurs et ordinateurs portables (
 
 @mixin desktop {
   @media (min-width: #{$breakpoint-desktop}) {
+    @content;
+  }
+}
+
+@mixin wide {
+  @media (min-width: #{$breakpoint-wide}) {
     @content;
   }
 }

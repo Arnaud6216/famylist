@@ -342,7 +342,7 @@ describe('ProfileView', () => {
     expect(emailInput.element.value).toBe(mockUser.email)
   })
 
-  it('handles logout and redirects to homepage', async () => {
+  it('handles logout and redirects to login page', async () => {
     const authStore = useAuthStore()
     authStore.user = { ...mockUser }
     const logoutSpy = vi.spyOn(authStore, 'logout').mockResolvedValue()
@@ -361,6 +361,6 @@ describe('ProfileView', () => {
     await flushPromises()
 
     expect(logoutSpy).toHaveBeenCalledTimes(1)
-    expect(pushMock).toHaveBeenCalledWith('/')
+    expect(pushMock).toHaveBeenCalledWith('/login')
   })
 })
