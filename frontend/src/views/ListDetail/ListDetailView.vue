@@ -139,18 +139,19 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWishesStore } from '@/stores/wishes'
+import { useLogout } from '@/composables/useLogout'
 import WishCard from '@/components/wishes/WishCard/WishCard.vue'
 import WishModal from '@/components/wishes/WishModal/WishModal.vue'
 import ConfirmDeleteModal from '@/components/lists/ConfirmDeleteModal/ConfirmDeleteModal.vue'
 import type { Wish, WishPayload } from '@/types/wish'
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const wishesStore = useWishesStore()
+const { logout } = useLogout()
 
 const listId = computed(() => Number(route.params.id))
 
@@ -248,9 +249,7 @@ async function handleLoadMore(): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
-  await authStore.logout()
-  wishesStore.resetWishes()
-  await router.push('/login')
+  await logout(() => wishesStore.resetWishes())
 }
 
 watch(
