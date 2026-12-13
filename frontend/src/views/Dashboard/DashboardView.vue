@@ -34,7 +34,7 @@
     </header>
 
     <main class="dashboard-page__content">
-      <section v-if="authStore.isAuthenticated" class="lists-section">
+      <section class="lists-section">
         <header class="lists-section__header">
           <div>
             <h1 class="lists-section__title">Mes listes de souhaits</h1>
@@ -98,8 +98,6 @@
           />
         </div>
       </section>
-
-      <ApiHealthCard v-else />
     </main>
 
     <GiftListModal
@@ -128,7 +126,6 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useGiftListsStore } from '@/stores/giftLists'
-import ApiHealthCard from '@/components/dashboard/ApiHealthCard/ApiHealthCard.vue'
 import GiftListCard from '@/components/lists/GiftListCard/GiftListCard.vue'
 import GiftListModal from '@/components/lists/GiftListModal/GiftListModal.vue'
 import ConfirmDeleteModal from '@/components/lists/ConfirmDeleteModal/ConfirmDeleteModal.vue'
@@ -229,7 +226,7 @@ async function handleDeleteConfirm(): Promise<void> {
 async function handleLogout(): Promise<void> {
   await authStore.logout()
   giftListsStore.resetLists()
-  await router.push('/')
+  await router.push('/login')
 }
 
 watch(
