@@ -6,7 +6,10 @@
         <span class="navbar__title">Famy<span class="navbar__title-accent">list</span></span>
       </div>
       <nav class="navbar__actions">
-        <template v-if="authStore.isAuthenticated || isLoggingOut">
+        <template v-if="isLoggingOut">
+          <span class="navbar__user-greeting">Déconnexion...</span>
+        </template>
+        <template v-else-if="authStore.isAuthenticated">
           <router-link to="/profile" class="navbar__user-greeting">
             Bonjour, <strong>{{ authStore.user?.firstName }}</strong> !
           </router-link>
@@ -123,20 +126,19 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useGiftListsStore } from '@/stores/giftLists'
+import { useLogout } from '@/composables/useLogout'
 import GiftListCard from '@/components/lists/GiftListCard/GiftListCard.vue'
 import GiftListModal from '@/components/lists/GiftListModal/GiftListModal.vue'
 import ConfirmDeleteModal from '@/components/lists/ConfirmDeleteModal/ConfirmDeleteModal.vue'
 import type { GiftList, GiftListPayload } from '@/types/giftList'
 
-const router = useRouter()
 const authStore = useAuthStore()
 const giftListsStore = useGiftListsStore()
+const { isLoggingOut, logout } = useLogout()
 
 const feedbackMessage = ref<string | null>(null)
-const isLoggingOut = ref<boolean>(false)
 const isFormModalOpen = ref<boolean>(false)
 const listBeingEdited = ref<GiftList | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -225,10 +227,7 @@ async function handleDeleteConfirm(): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
-  isLoggingOut.value = true
-  await authStore.logout()
-  giftListsStore.resetLists()
-  await router.push('/login')
+  await logout(() => giftListsStore.resetLists())
 }
 
 watch(
