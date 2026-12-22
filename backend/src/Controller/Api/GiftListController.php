@@ -8,6 +8,7 @@ use App\DTO\GiftListDTO;
 use App\Entity\GiftList;
 use App\Entity\User;
 use App\Exception\GiftListNotFoundException;
+use App\Exception\ShareLinkCreationException;
 use App\Security\Voter\ListVoter;
 use App\Service\GiftListService;
 use App\Service\ShareLinkService;
@@ -141,7 +142,11 @@ class GiftListController extends AbstractController
             return $giftList;
         }
 
-        $shareLink = $this->shareLinkService->getOrCreateForList($giftList);
+        try {
+            $shareLink = $this->shareLinkService->getOrCreateForList($giftList);
+        } catch (ShareLinkCreationException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
 
         /** @var array<string, mixed> $normalized */
         $normalized = $this->normalizer->normalize($shareLink, 'json', ['groups' => ['share_link:read']]);

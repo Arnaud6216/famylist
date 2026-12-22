@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 
 class ShareLinkServiceTest extends TestCase
 {
-    public function testGetOrCreateForListReturnsExistingLinkWhenNoneStoredYet(): void
+    public function testGetOrCreateForListReturnsExistingLinkWhenAlreadyPresent(): void
     {
         $giftList = new GiftList();
         $existingLink = new ShareLink();
@@ -33,6 +33,30 @@ class ShareLinkServiceTest extends TestCase
         $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
 
         $this->assertSame($existingLink, $service->getOrCreateForList($giftList));
+    }
+
+    public function testGetOrCreateForListCreatesNewLinkWhenNoneStoredYet(): void
+    {
+        $giftList = new GiftList();
+
+        $repository = $this->createMock(ShareLinkRepository::class);
+        $repository->expects($this->once())
+            ->method('findOneByList')
+            ->with($giftList)
+            ->willReturn(null);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->once())
+            ->method('persist')
+            ->with($this->isInstanceOf(ShareLink::class));
+        $entityManager->expects($this->once())->method('flush');
+
+        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+
+        $result = $service->getOrCreateForList($giftList);
+
+        $this->assertMatchesRegularExpression('/^share-[0-9a-f]{32}$/', (string) $result->getToken());
+        $this->assertSame($giftList, $result->getList());
     }
 
     /**
