@@ -72,6 +72,12 @@ export const useSharedListStore = defineStore('sharedList', () => {
       'Impossible de charger plus de souhaits.'
     )
 
+    if (activeRequestToken !== token) {
+      // Le visiteur a changé de lien de partage pendant le chargement de la page suivante :
+      // ne surtout pas fusionner ces souhaits avec la liste désormais affichée.
+      return
+    }
+
     if (result.ok && result.data) {
       wishes.value = [...wishes.value, ...result.data.wishes]
       pagination.value = result.data.pagination

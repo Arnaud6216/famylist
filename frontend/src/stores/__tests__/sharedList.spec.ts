@@ -68,6 +68,64 @@ describe('useSharedListStore', () => {
     expect(store.list?.title).toBe('Liste B')
   })
 
+  it('discards a stale loadMore response after the active token has changed', async () => {
+    const store = useSharedListStore()
+
+    let resolveLoadMore: (value: unknown) => void = () => {}
+    const loadMoreResponse = new Promise((resolve) => {
+      resolveLoadMore = resolve
+    })
+
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            list: { ...sampleList, title: 'Liste A' },
+            wishes: [sampleWish],
+            pagination: { page: 1, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+      )
+      .mockImplementationOnce(() => loadMoreResponse)
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            list: { ...sampleList, title: 'Liste B' },
+            wishes: [],
+            pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+          }),
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await store.fetchByToken('share-token-a')
+    expect(store.list?.title).toBe('Liste A')
+
+    const staleLoadMore = store.loadMore('share-token-a')
+    await store.fetchByToken('share-token-b')
+
+    expect(store.list?.title).toBe('Liste B')
+    expect(store.wishes).toHaveLength(0)
+
+    resolveLoadMore({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        wishes: [{ ...sampleWish, id: 99, title: 'Souhait périmé' }],
+        pagination: { page: 2, limit: 1, total: 2, totalPages: 2 },
+      }),
+    })
+    await staleLoadMore
+
+    expect(store.wishes).toHaveLength(0)
+    expect(store.list?.title).toBe('Liste B')
+  })
+
   it('fetches a shared list by its token', async () => {
     vi.stubGlobal(
       'fetch',
@@ -145,22 +203,37 @@ describe('useSharedListStore', () => {
 
   it('appends the next page of wishes on loadMore', async () => {
     const store = useSharedListStore()
-    store.list = sampleList
-    store.wishes = [sampleWish]
-    store.pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
-
     const secondWish = { ...sampleWish, id: 22, title: 'Écharpe en laine' }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          wishes: [secondWish],
-          pagination: { page: 2, limit: 1, total: 2, totalPages: 2 },
-        }),
-      })
-    )
 
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            list: sampleList,
+            wishes: [sampleWish],
+            pagination: { page: 1, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            wishes: [secondWish],
+            pagination: { page: 2, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    // fetchByToken seed activeRequestToken ; loadMore le vérifie désormais lui aussi
+    // (cf. le test de garde ci-dessus), donc on passe par le vrai flux plutôt que
+    // d'injecter directement l'état du store.
+    await store.fetchByToken('share-abcdef0123456789abcdef0123456789')
     await store.loadMore('share-abcdef0123456789abcdef0123456789')
 
     expect(store.wishes).toHaveLength(2)
@@ -170,19 +243,30 @@ describe('useSharedListStore', () => {
 
   it('sets an error message when loadMore fails, without discarding the loaded list', async () => {
     const store = useSharedListStore()
-    store.list = sampleList
-    store.wishes = [sampleWish]
-    store.pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 500,
-        json: async () => ({ message: 'Impossible de charger plus de souhaits.' }),
-      })
-    )
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            list: sampleList,
+            wishes: [sampleWish],
+            pagination: { page: 1, limit: 1, total: 2, totalPages: 2 },
+          }),
+        })
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          json: async () => ({ message: 'Impossible de charger plus de souhaits.' }),
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
 
+    await store.fetchByToken('share-abcdef0123456789abcdef0123456789')
     await store.loadMore('share-abcdef0123456789abcdef0123456789')
 
     expect(store.wishes).toHaveLength(1)
