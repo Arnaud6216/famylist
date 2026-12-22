@@ -1,6 +1,7 @@
 export interface ApiRequestResult<T> {
   ok: boolean
   data: T | null
+  status?: number
   message?: string
   errors?: Record<string, string[] | string>
 }
@@ -32,6 +33,7 @@ export async function requestJson<T>(
       return {
         ok: true,
         data: body,
+        status: response.status,
         message: body.message,
       }
     }
@@ -39,6 +41,7 @@ export async function requestJson<T>(
     return {
       ok: false,
       data: null,
+      status: response.status,
       message: body.message || fallbackErrorMessage,
       errors: body.errors,
     }

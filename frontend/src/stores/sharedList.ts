@@ -31,9 +31,12 @@ export const useSharedListStore = defineStore('sharedList', () => {
       list.value = result.data.list
       wishes.value = result.data.wishes
       pagination.value = result.data.pagination
-    } else {
+    } else if (404 === result.status) {
       notFound.value = true
-      error.value = result.message || 'Ce lien de partage est introuvable.'
+    } else {
+      // Erreur réseau ou serveur (ex: 500, hors ligne) : distincte d'un jeton réellement
+      // inconnu, pour ne pas afficher à tort "Liste introuvable" sur un incident temporaire.
+      error.value = result.message || 'Impossible de charger la liste. Veuillez réessayer.'
     }
 
     isLoading.value = false
@@ -45,6 +48,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
     }
 
     isLoadingMore.value = true
+    error.value = null
     const nextPage = pagination.value.page + 1
 
     const result = await requestJson<{
@@ -59,6 +63,8 @@ export const useSharedListStore = defineStore('sharedList', () => {
     if (result.ok && result.data) {
       wishes.value = [...wishes.value, ...result.data.wishes]
       pagination.value = result.data.pagination
+    } else {
+      error.value = result.message || 'Impossible de charger plus de souhaits.'
     }
 
     isLoadingMore.value = false

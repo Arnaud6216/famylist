@@ -77,14 +77,29 @@ describe('SharedListView', () => {
     const sharedListStore = useSharedListStore()
     vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
       sharedListStore.notFound = true
-      sharedListStore.error = 'Ce lien de partage est introuvable.'
     })
 
     const wrapper = mountView()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Liste introuvable')
-    expect(wrapper.text()).toContain('Ce lien de partage est introuvable.')
+  })
+
+  it('shows a retryable error state (distinct from not-found) on a server/network failure', async () => {
+    const sharedListStore = useSharedListStore()
+    const fetchSpy = vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.error = 'Impossible de charger la liste. Veuillez réessayer.'
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Liste introuvable')
+    expect(wrapper.text()).toContain('Une erreur est survenue')
+    expect(wrapper.text()).toContain('Impossible de charger la liste. Veuillez réessayer.')
+
+    await wrapper.find('.shared-list-page__retry-btn').trigger('click')
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
   it('shows the anonymous navbar links when the visitor is not authenticated', async () => {

@@ -52,6 +52,7 @@ describe('useSharedListStore', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: false,
+        status: 404,
         json: async () => ({ message: 'Lien de partage introuvable.' }),
       })
     )
@@ -61,7 +62,26 @@ describe('useSharedListStore', () => {
 
     expect(store.notFound).toBe(true)
     expect(store.list).toBeNull()
-    expect(store.error).toBe('Lien de partage introuvable.')
+    // Un vrai 404 n'est pas une "erreur" générique à afficher/retenter : l'état dédié
+    // notFound suffit, error reste vide pour ne pas déclencher le bandeau "Réessayer".
+    expect(store.error).toBeNull()
+  })
+
+  it('sets a retryable error (not notFound) on a non-404 failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: async () => ({ message: 'Erreur interne du serveur.' }),
+      })
+    )
+
+    const store = useSharedListStore()
+    await store.fetchByToken('share-abcdef0123456789abcdef0123456789')
+
+    expect(store.notFound).toBe(false)
+    expect(store.error).toBe('Erreur interne du serveur.')
   })
 
   it('appends the next page of wishes on loadMore', async () => {
@@ -87,6 +107,28 @@ describe('useSharedListStore', () => {
     expect(store.wishes).toHaveLength(2)
     expect(store.wishes[1]).toEqual(secondWish)
     expect(store.hasMore).toBe(false)
+  })
+
+  it('sets an error message when loadMore fails, without discarding the loaded list', async () => {
+    const store = useSharedListStore()
+    store.list = sampleList
+    store.wishes = [sampleWish]
+    store.pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: async () => ({ message: 'Impossible de charger plus de souhaits.' }),
+      })
+    )
+
+    await store.loadMore('share-abcdef0123456789abcdef0123456789')
+
+    expect(store.wishes).toHaveLength(1)
+    expect(store.list).toEqual(sampleList)
+    expect(store.error).toBe('Impossible de charger plus de souhaits.')
   })
 
   it('resets to the initial state', () => {

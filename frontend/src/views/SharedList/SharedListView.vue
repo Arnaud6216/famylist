@@ -32,12 +32,28 @@
         Chargement de la liste...
       </div>
 
-      <div v-else-if="sharedListStore.notFound" class="shared-list-page__state shared-list-page__state--not-found">
+      <div
+        v-else-if="sharedListStore.notFound"
+        class="shared-list-page__state shared-list-page__state--not-found"
+        role="alert"
+      >
         <p class="shared-list-page__not-found-title">Liste introuvable</p>
         <p class="shared-list-page__not-found-text">
-          {{ sharedListStore.error || "Ce lien de partage n'existe pas ou n'est plus valide." }}
+          Ce lien de partage n'existe pas ou n'est plus valide.
         </p>
         <router-link to="/" class="shared-list-page__home-link">← Retour à l'accueil</router-link>
+      </div>
+
+      <div
+        v-else-if="sharedListStore.error && !sharedListStore.list"
+        class="shared-list-page__state shared-list-page__state--error"
+        role="alert"
+      >
+        <p class="shared-list-page__not-found-title">Une erreur est survenue</p>
+        <p class="shared-list-page__not-found-text">{{ sharedListStore.error }}</p>
+        <button type="button" class="shared-list-page__retry-btn" @click="handleRetry">
+          Réessayer
+        </button>
       </div>
 
       <section v-else-if="sharedListStore.list" class="wishes-section">
@@ -61,6 +77,10 @@
           <div class="wishes-grid">
             <SharedWishCard v-for="wish in sharedListStore.wishes" :key="wish.id" :wish="wish" />
           </div>
+
+          <p v-if="sharedListStore.error" class="shared-list-page__load-more-error" role="alert">
+            {{ sharedListStore.error }}
+          </p>
 
           <div v-if="sharedListStore.hasMore" class="wishes-section__pagination">
             <button
@@ -94,6 +114,10 @@ const token = computed(() => String(route.params.token))
 
 async function handleLoadMore(): Promise<void> {
   await sharedListStore.loadMore(token.value)
+}
+
+async function handleRetry(): Promise<void> {
+  await sharedListStore.fetchByToken(token.value)
 }
 
 watch(
