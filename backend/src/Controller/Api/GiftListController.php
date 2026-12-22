@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Exception\GiftListNotFoundException;
 use App\Security\Voter\ListVoter;
 use App\Service\GiftListService;
+use App\Service\ShareLinkService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,6 +27,7 @@ class GiftListController extends AbstractController
 {
     public function __construct(
         private readonly GiftListService $giftListService,
+        private readonly ShareLinkService $shareLinkService,
         private readonly SerializerInterface $serializer,
         private readonly NormalizerInterface $normalizer,
         private readonly ValidatorInterface $validator,
@@ -128,6 +130,24 @@ class GiftListController extends AbstractController
 
         return new JsonResponse([
             'message' => 'Liste supprimée avec succès.',
+        ], Response::HTTP_OK);
+    }
+
+    #[Route('/{id}/share', name: 'api_lists_share', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function share(int $id): JsonResponse
+    {
+        $giftList = $this->getAuthorizedList($id, ListVoter::EDIT);
+        if ($giftList instanceof JsonResponse) {
+            return $giftList;
+        }
+
+        $shareLink = $this->shareLinkService->getOrCreateForList($giftList);
+
+        /** @var array<string, mixed> $normalized */
+        $normalized = $this->normalizer->normalize($shareLink, 'json', ['groups' => ['share_link:read']]);
+
+        return new JsonResponse([
+            'shareLink' => $normalized,
         ], Response::HTTP_OK);
     }
 
