@@ -43,7 +43,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
   }
 
   async function loadMore(token: string): Promise<void> {
-    if (!pagination.value || pagination.value.page >= pagination.value.totalPages) {
+    if (isLoadingMore.value || !pagination.value || pagination.value.page >= pagination.value.totalPages) {
       return
     }
 

@@ -84,6 +84,22 @@ describe('useSharedListStore', () => {
     expect(store.error).toBe('Erreur interne du serveur.')
   })
 
+  it('ignores a loadMore call already in flight (re-entrancy guard)', async () => {
+    const store = useSharedListStore()
+    store.list = sampleList
+    store.wishes = [sampleWish]
+    store.pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
+    store.isLoadingMore = true
+
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await store.loadMore('share-abcdef0123456789abcdef0123456789')
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(store.wishes).toHaveLength(1)
+  })
+
   it('appends the next page of wishes on loadMore', async () => {
     const store = useSharedListStore()
     store.list = sampleList
