@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Entity\GiftList;
 use App\Entity\ShareLink;
 use App\Exception\ShareLinkCreationException;
+use App\Exception\ShareLinkNotFoundException;
 use App\Repository\ShareLinkRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,6 +55,21 @@ class ShareLinkService
             }
 
             throw new ShareLinkCreationException('Impossible de générer le lien de partage.');
+        }
+
+        return $shareLink;
+    }
+
+    /**
+     * Résout un lien de partage par son jeton ou lève une exception métier si absent (RG-SHARE-04).
+     *
+     * @throws ShareLinkNotFoundException
+     */
+    public function findByTokenOrFail(string $token): ShareLink
+    {
+        $shareLink = $this->shareLinkRepository->findOneByToken($token);
+        if (null === $shareLink) {
+            throw new ShareLinkNotFoundException('Lien de partage introuvable.');
         }
 
         return $shareLink;

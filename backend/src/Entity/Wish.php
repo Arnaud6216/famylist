@@ -17,27 +17,27 @@ class Wish
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'wish_id', type: 'integer')]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     /** @phpstan-ignore property.unusedType */
     private ?int $id = null;
 
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     #[Assert\NotBlank(message: 'Le titre du souhait est obligatoire.')]
     #[Assert\Length(max: 255, maxMessage: 'Le titre ne peut pas dépasser {{ limit }} caractères.')]
     private ?string $title = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     private ?string $comment = null;
 
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, nullable: true)]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     #[Assert\PositiveOrZero(message: 'Le prix doit être positif ou nul.')]
     private ?string $price = null;
 
     #[ORM\Column(name: 'website_url', type: Types::TEXT, nullable: true)]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     #[Assert\Url(
         protocols: ['http', 'https'],
         requireTld: true,
@@ -46,7 +46,7 @@ class Wish
     private ?string $websiteUrl = null;
 
     #[ORM\Column(name: 'picture_url', type: Types::TEXT, nullable: true)]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     #[Assert\Url(
         protocols: ['http', 'https'],
         requireTld: true,
@@ -55,7 +55,7 @@ class Wish
     private ?string $pictureUrl = null;
 
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
-    #[Groups(['wish:read'])]
+    #[Groups(['wish:read', 'shared_wish:read'])]
     private \DateTimeImmutable $createdAt;
 
     #[ORM\Column(name: 'reserved_at', type: 'datetime_immutable', nullable: true)]
