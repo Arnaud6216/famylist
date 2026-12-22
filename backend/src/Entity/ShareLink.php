@@ -26,6 +26,11 @@ class ShareLink
     #[Groups(['share_link:read'])]
     private \DateTimeImmutable $createdAt;
 
+    // Relation unidirectionnelle volontaire (GiftList n'a pas besoin de connaître son ShareLink).
+    // La suppression en cascade (RG-LIST-04) repose donc uniquement sur le ON DELETE CASCADE SQL
+    // ci-dessous, pas sur un `cascade: ['remove']` Doctrine : si un ShareLink est un jour chargé
+    // dans la même session que la suppression de sa GiftList, l'identity map Doctrine ne sera pas
+    // informée que la ligne a disparu. Aucun code actuel ne charge les deux dans le même flux.
     #[ORM\OneToOne(targetEntity: GiftList::class)]
     #[ORM\JoinColumn(name: 'list_id', referencedColumnName: 'list_id', nullable: false, unique: true, onDelete: 'CASCADE')]
     private ?GiftList $list = null;
