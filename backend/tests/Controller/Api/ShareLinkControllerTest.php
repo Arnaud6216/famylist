@@ -32,7 +32,7 @@ class ShareLinkControllerTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
         $this->passwordHasher = $hasher;
 
-        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE share_links, lists, users RESTART IDENTITY CASCADE');
+        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE wishes, share_links, lists, users RESTART IDENTITY CASCADE');
     }
 
     private function createTestUser(string $email = 'arnaud@famylist.fr', string $firstName = 'Arnaud'): User

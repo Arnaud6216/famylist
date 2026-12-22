@@ -6,6 +6,7 @@ namespace App\Controller\Api;
 
 use App\DTO\GiftListDTO;
 use App\Entity\GiftList;
+use App\Entity\ShareLink;
 use App\Entity\User;
 use App\Exception\GiftListNotFoundException;
 use App\Exception\ShareLinkCreationException;
@@ -148,11 +149,8 @@ class GiftListController extends AbstractController
             return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        /** @var array<string, mixed> $normalized */
-        $normalized = $this->normalizer->normalize($shareLink, 'json', ['groups' => ['share_link:read']]);
-
         return new JsonResponse([
-            'shareLink' => $normalized,
+            'shareLink' => $this->normalizeShareLink($shareLink),
         ], Response::HTTP_OK);
     }
 
@@ -265,6 +263,17 @@ class GiftListController extends AbstractController
     {
         /** @var list<array<string, mixed>> $normalized */
         $normalized = $this->normalizer->normalize($giftLists, 'json', ['groups' => ['list:read']]);
+
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeShareLink(ShareLink $shareLink): array
+    {
+        /** @var array<string, mixed> $normalized */
+        $normalized = $this->normalizer->normalize($shareLink, 'json', ['groups' => ['share_link:read']]);
 
         return $normalized;
     }
