@@ -16,7 +16,14 @@ export const useSharedListStore = defineStore('sharedList', () => {
     () => !!pagination.value && pagination.value.page < pagination.value.totalPages
   )
 
+  // Jeton de la dernière requête fetchByToken lancée. SharedListView réutilise le même
+  // composant en changeant de route (/shared/:token) : si un visiteur passe rapidement d'un
+  // lien à un autre, une réponse tardive pour l'ancien jeton ne doit pas écraser l'état déjà
+  // chargé pour le nouveau.
+  let activeRequestToken: string | null = null
+
   async function fetchByToken(token: string): Promise<void> {
+    activeRequestToken = token
     isLoading.value = true
     error.value = null
     notFound.value = false
@@ -26,6 +33,11 @@ export const useSharedListStore = defineStore('sharedList', () => {
       wishes: SharedWish[]
       pagination: SharedListPagination
     }>(`/api/shared-lists/${token}`, { method: 'GET' }, 'Ce lien de partage est introuvable.')
+
+    if (activeRequestToken !== token) {
+      // Une requête plus récente pour un autre jeton a pris le relais entre-temps.
+      return
+    }
 
     if (result.ok && result.data) {
       list.value = result.data.list
@@ -55,7 +67,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
       wishes: SharedWish[]
       pagination: SharedListPagination
     }>(
-      `/api/shared-lists/${token}?page=${nextPage}`,
+      `/api/shared-lists/${token}?page=${nextPage}&limit=${pagination.value.limit}`,
       { method: 'GET' },
       'Impossible de charger plus de souhaits.'
     )

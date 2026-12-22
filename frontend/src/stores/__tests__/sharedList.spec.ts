@@ -25,6 +25,49 @@ describe('useSharedListStore', () => {
     reserved: false,
   }
 
+  it('discards a stale response for a token that is no longer the active one', async () => {
+    const store = useSharedListStore()
+
+    let resolveFirst: (value: unknown) => void = () => {}
+    const firstResponse = new Promise((resolve) => {
+      resolveFirst = resolve
+    })
+
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => firstResponse)
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            list: { ...sampleList, title: 'Liste B' },
+            wishes: [],
+            pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+          }),
+        })
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const staleFetch = store.fetchByToken('share-token-a')
+    await store.fetchByToken('share-token-b')
+
+    expect(store.list?.title).toBe('Liste B')
+
+    resolveFirst({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        list: { ...sampleList, title: 'Liste A (périmée)' },
+        wishes: [],
+        pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      }),
+    })
+    await staleFetch
+
+    expect(store.list?.title).toBe('Liste B')
+  })
+
   it('fetches a shared list by its token', async () => {
     vi.stubGlobal(
       'fetch',
