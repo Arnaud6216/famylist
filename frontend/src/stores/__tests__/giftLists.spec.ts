@@ -88,6 +88,41 @@ describe('useGiftListsStore', () => {
     expect(store.lists[0]?.title).toBe('Noël en Famille')
   })
 
+  it('generates a share link for a list', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          shareLink: { token: 'share-abcdef0123456789abcdef0123456789', createdAt: '2026-12-22T10:00:00+00:00' },
+        }),
+      })
+    )
+
+    const store = useGiftListsStore()
+    const result = await store.shareList(1)
+
+    expect(result.success).toBe(true)
+    expect(result.shareLink?.token).toBe('share-abcdef0123456789abcdef0123456789')
+  })
+
+  it('returns an error message when shareList fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({ message: 'Liste introuvable.' }),
+      })
+    )
+
+    const store = useGiftListsStore()
+    const result = await store.shareList(1)
+
+    expect(result.success).toBe(false)
+    expect(result.shareLink).toBeUndefined()
+    expect(result.message).toBe('Liste introuvable.')
+  })
+
   it('deletes a list and removes it from store', async () => {
     vi.stubGlobal(
       'fetch',

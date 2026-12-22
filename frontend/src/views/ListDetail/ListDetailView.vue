@@ -53,13 +53,23 @@
               {{ wishesStore.currentList.description }}
             </p>
           </div>
-          <button
-            type="button"
-            class="wishes-section__add-btn"
-            @click="openCreateModal"
-          >
-            + Ajouter un souhait
-          </button>
+          <div class="wishes-section__header-actions">
+            <button
+              type="button"
+              class="wishes-section__share-btn"
+              :disabled="isSharing"
+              @click="handleShare"
+            >
+              {{ isSharing ? 'Génération du lien...' : '🔗 Partager la liste' }}
+            </button>
+            <button
+              type="button"
+              class="wishes-section__add-btn"
+              @click="openCreateModal"
+            >
+              + Ajouter un souhait
+            </button>
+          </div>
         </header>
 
         <div
@@ -69,6 +79,14 @@
           aria-live="polite"
         >
           {{ feedbackMessage }}
+        </div>
+
+        <div
+          v-if="shareError"
+          class="list-detail-page__alert list-detail-page__alert--error"
+          role="alert"
+        >
+          {{ shareError }}
         </div>
 
         <div
@@ -142,6 +160,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWishesStore } from '@/stores/wishes'
+import { useGiftListsStore } from '@/stores/giftLists'
 import { useLogout } from '@/composables/useLogout'
 import WishCard from '@/components/wishes/WishCard/WishCard.vue'
 import WishModal from '@/components/wishes/WishModal/WishModal.vue'
@@ -151,11 +170,14 @@ import type { Wish, WishPayload } from '@/types/wish'
 const route = useRoute()
 const authStore = useAuthStore()
 const wishesStore = useWishesStore()
+const giftListsStore = useGiftListsStore()
 const { logout } = useLogout()
 
 const listId = computed(() => Number(route.params.id))
 
 const feedbackMessage = ref<string | null>(null)
+const shareError = ref<string | null>(null)
+const isSharing = ref<boolean>(false)
 const isFormModalOpen = ref<boolean>(false)
 const wishBeingEdited = ref<Wish | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -165,6 +187,32 @@ const formServerFieldErrors = ref<Record<string, string[] | string>>({})
 const wishBeingDeleted = ref<Wish | null>(null)
 const isDeleting = ref<boolean>(false)
 const deleteError = ref<string | null>(null)
+
+async function handleShare(): Promise<void> {
+  isSharing.value = true
+  feedbackMessage.value = null
+  shareError.value = null
+
+  try {
+    const result = await giftListsStore.shareList(listId.value)
+
+    if (!result.success || !result.shareLink) {
+      shareError.value = result.message || 'Impossible de générer le lien de partage.'
+      return
+    }
+
+    const shareUrl = `${window.location.origin}/shared/${result.shareLink.token}`
+
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
+    } catch {
+      feedbackMessage.value = `Lien de partage : ${shareUrl}`
+    }
+  } finally {
+    isSharing.value = false
+  }
+}
 
 function openCreateModal(): void {
   wishBeingEdited.value = null

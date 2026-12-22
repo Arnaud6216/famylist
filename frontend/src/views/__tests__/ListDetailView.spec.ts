@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ListDetailView from '@/views/ListDetail/ListDetailView.vue'
 import { useWishesStore } from '@/stores/wishes'
+import { useGiftListsStore } from '@/stores/giftLists'
 
 const pushMock = vi.fn()
 
@@ -96,6 +97,84 @@ describe('ListDetailView', () => {
     await flushPromises()
 
     expect(deleteSpy).toHaveBeenCalledWith(21)
+  })
+
+  it('generates a share link and copies it to the clipboard', async () => {
+    const wishesStore = useWishesStore()
+    vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
+      wishesStore.currentList = {
+        id: 5,
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      wishesStore.wishes = []
+    })
+
+    const giftListsStore = useGiftListsStore()
+    const shareSpy = vi.spyOn(giftListsStore, 'shareList').mockResolvedValue({
+      success: true,
+      shareLink: { token: 'share-abcdef0123456789abcdef0123456789', createdAt: '2026-12-22T10:00:00Z' },
+    })
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const wrapper = mount(ListDetailView, {
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    await wrapper.find('.wishes-section__share-btn').trigger('click')
+    await flushPromises()
+
+    expect(shareSpy).toHaveBeenCalledWith(5)
+    expect(writeTextMock).toHaveBeenCalledWith(
+      expect.stringContaining('/shared/share-abcdef0123456789abcdef0123456789')
+    )
+    expect(wrapper.text()).toContain('Lien de partage copié')
+  })
+
+  it('shows an error when share link generation fails', async () => {
+    const wishesStore = useWishesStore()
+    vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
+      wishesStore.currentList = {
+        id: 5,
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      wishesStore.wishes = []
+    })
+
+    const giftListsStore = useGiftListsStore()
+    vi.spyOn(giftListsStore, 'shareList').mockResolvedValue({
+      success: false,
+      message: 'Impossible de générer le lien de partage.',
+    })
+
+    const wrapper = mount(ListDetailView, {
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    await wrapper.find('.wishes-section__share-btn').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Impossible de générer le lien de partage.')
   })
 
   it('renders and triggers load-more button when pagination has more pages', async () => {
