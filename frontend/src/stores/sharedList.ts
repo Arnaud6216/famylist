@@ -16,14 +16,17 @@ export const useSharedListStore = defineStore('sharedList', () => {
     () => !!pagination.value && pagination.value.page < pagination.value.totalPages
   )
 
-  // Jeton de la dernière requête fetchByToken lancée. SharedListView réutilise le même
-  // composant en changeant de route (/shared/:token) : si un visiteur passe rapidement d'un
-  // lien à un autre, une réponse tardive pour l'ancien jeton ne doit pas écraser l'état déjà
-  // chargé pour le nouveau.
-  let activeRequestToken: string | null = null
+  // Compteur de génération : incrémenté à chaque fetchByToken(), y compris pour revisiter
+  // le même jeton (SharedListView réutilise le même composant en changeant de route
+  // /shared/:token). Comparer un identifiant de jeton seul ne suffit pas : un aller-retour
+  // A -> B -> A relance fetchByToken('A') une seconde fois, et une requête loadMore('A')
+  // restée bloquée depuis la première visite partagerait alors le même jeton que la
+  // session courante sans lui appartenir. Chaque appel capture la génération en cours à
+  // son lancement et ne commit son résultat que si elle n'a pas changé entre-temps.
+  let requestGeneration = 0
 
   async function fetchByToken(token: string): Promise<void> {
-    activeRequestToken = token
+    const generation = ++requestGeneration
     isLoading.value = true
     error.value = null
     notFound.value = false
@@ -34,8 +37,8 @@ export const useSharedListStore = defineStore('sharedList', () => {
       pagination: SharedListPagination
     }>(`/api/shared-lists/${token}`, { method: 'GET' }, 'Ce lien de partage est introuvable.')
 
-    if (activeRequestToken !== token) {
-      // Une requête plus récente pour un autre jeton a pris le relais entre-temps.
+    if (generation !== requestGeneration) {
+      // Une requête plus récente (même pour le même jeton) a pris le relais entre-temps.
       return
     }
 
@@ -59,6 +62,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
       return
     }
 
+    const generation = requestGeneration
     isLoadingMore.value = true
     error.value = null
     const nextPage = pagination.value.page + 1
@@ -72,9 +76,9 @@ export const useSharedListStore = defineStore('sharedList', () => {
       'Impossible de charger plus de souhaits.'
     )
 
-    if (activeRequestToken !== token) {
-      // Le visiteur a changé de lien de partage pendant le chargement de la page suivante :
-      // ne surtout pas fusionner ces souhaits avec la liste désormais affichée.
+    if (generation !== requestGeneration) {
+      // Le visiteur a changé de lien de partage (ou revisité celui-ci) pendant le chargement
+      // de la page suivante : ne surtout pas fusionner ces souhaits avec la liste actuelle.
       return
     }
 

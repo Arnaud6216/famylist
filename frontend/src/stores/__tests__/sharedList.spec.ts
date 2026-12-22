@@ -126,6 +126,56 @@ describe('useSharedListStore', () => {
     expect(store.list?.title).toBe('Liste B')
   })
 
+  it('discards a stale loadMore response even when revisiting the same token (A -> B -> A)', async () => {
+    const store = useSharedListStore()
+
+    let resolveStaleLoadMore: (value: unknown) => void = () => {}
+    const staleLoadMoreResponse = new Promise((resolve) => {
+      resolveStaleLoadMore = resolve
+    })
+
+    const freshFetch = (title: string) => () =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          list: { ...sampleList, title },
+          wishes: [sampleWish],
+          pagination: { page: 1, limit: 1, total: 2, totalPages: 2 },
+        }),
+      })
+
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(freshFetch('Liste A (1ère visite)')) // fetchByToken('A')
+      .mockImplementationOnce(() => staleLoadMoreResponse) // loadMore('A'), reste bloqué
+      .mockImplementationOnce(freshFetch('Liste B')) // fetchByToken('B')
+      .mockImplementationOnce(freshFetch('Liste A (2e visite)')) // fetchByToken('A') à nouveau
+    vi.stubGlobal('fetch', fetchMock)
+
+    await store.fetchByToken('share-token-a')
+    const staleLoadMore = store.loadMore('share-token-a')
+
+    await store.fetchByToken('share-token-b')
+    await store.fetchByToken('share-token-a')
+    expect(store.list?.title).toBe('Liste A (2e visite)')
+
+    // La requête loadMore de la toute première visite finit enfin par répondre, en
+    // partageant le même jeton ('share-token-a') que la session actuelle sans lui appartenir.
+    resolveStaleLoadMore({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        wishes: [{ ...sampleWish, id: 99, title: 'Souhait de la 1ère visite' }],
+        pagination: { page: 2, limit: 1, total: 2, totalPages: 2 },
+      }),
+    })
+    await staleLoadMore
+
+    expect(store.list?.title).toBe('Liste A (2e visite)')
+    expect(store.wishes).toEqual([sampleWish])
+  })
+
   it('fetches a shared list by its token', async () => {
     vi.stubGlobal(
       'fetch',
