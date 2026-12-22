@@ -207,7 +207,7 @@ async function handleShare(): Promise<void> {
       await navigator.clipboard.writeText(shareUrl)
       feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
     } catch {
-      feedbackMessage.value = `Lien de partage : ${shareUrl}`
+      shareError.value = `Impossible de copier automatiquement. Lien de partage : ${shareUrl}`
     }
   } finally {
     isSharing.value = false
@@ -219,6 +219,7 @@ function openCreateModal(): void {
   formServerError.value = null
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
+  shareError.value = null
   isFormModalOpen.value = true
 }
 
@@ -227,6 +228,7 @@ function openEditModal(wish: Wish): void {
   formServerError.value = null
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
+  shareError.value = null
   isFormModalOpen.value = true
 }
 
@@ -251,6 +253,7 @@ async function handleFormSubmit(payload: WishPayload): Promise<void> {
       feedbackMessage.value =
         result.message ||
         (wishBeingEdited.value ? 'Souhait mis à jour avec succès.' : 'Souhait ajouté avec succès.')
+      shareError.value = null
       closeFormModal()
     } else {
       formServerError.value = result.message || "Impossible d'enregistrer le souhait."
@@ -265,6 +268,7 @@ function openDeleteModal(wish: Wish): void {
   wishBeingDeleted.value = wish
   deleteError.value = null
   feedbackMessage.value = null
+  shareError.value = null
 }
 
 function closeDeleteModal(): void {
@@ -282,6 +286,7 @@ async function handleDeleteConfirm(): Promise<void> {
     const result = await wishesStore.deleteWish(wishBeingDeleted.value.id)
     if (result.success) {
       feedbackMessage.value = result.message || 'Souhait supprimé avec succès.'
+      shareError.value = null
       closeDeleteModal()
     } else {
       deleteError.value = result.message || 'Impossible de supprimer le souhait.'
@@ -304,6 +309,7 @@ watch(
   listId,
   (id) => {
     feedbackMessage.value = null
+    shareError.value = null
     if (!Number.isInteger(id) || id <= 0) {
       wishesStore.resetWishes()
       wishesStore.setError('Identifiant de liste invalide.')
