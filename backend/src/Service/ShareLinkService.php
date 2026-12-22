@@ -6,9 +6,12 @@ namespace App\Service;
 
 use App\Entity\GiftList;
 use App\Entity\ShareLink;
+use App\Entity\User;
+use App\Entity\Wish;
 use App\Exception\ShareLinkCreationException;
 use App\Exception\ShareLinkNotFoundException;
 use App\Repository\ShareLinkRepository;
+use App\Repository\WishRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -16,6 +19,7 @@ class ShareLinkService
 {
     public function __construct(
         private readonly ShareLinkRepository $shareLinkRepository,
+        private readonly WishRepository $wishRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ShareTokenGenerator $shareTokenGenerator,
     ) {
@@ -73,5 +77,57 @@ class ShareLinkService
         }
 
         return $shareLink;
+    }
+
+    /**
+     * Résout la vue publique d'une liste partagée : la liste, ses souhaits paginés associés à
+     * leur indicateur de réservation anonymisé, et les métadonnées de pagination.
+     *
+     * RG-CONSULT-02 : si le visiteur authentifié est le propriétaire de la liste, aucun souhait
+     * n'est jamais marqué réservé, même via son propre lien public (préservation de la surprise).
+     * RG-CONSULT-03/04 : pour les tiers, seul un booléen neutre est calculé ici — jamais la date
+     * de réservation ni l'identité du réservant, qui restent exclues des groupes de sérialisation
+     * publics et ne quittent donc jamais ce service.
+     *
+     * @return array{
+     *     giftList: GiftList,
+     *     wishes: list<array{wish: Wish, reserved: bool}>,
+     *     pagination: array{page: int, limit: int, total: int, totalPages: int}
+     * }
+     *
+     * @throws ShareLinkNotFoundException
+     */
+    public function getPublicView(string $token, ?User $viewer, int $page, int $limit): array
+    {
+        $shareLink = $this->findByTokenOrFail($token);
+        $giftList = $shareLink->getList();
+        if (null === $giftList) {
+            throw new ShareLinkNotFoundException('Lien de partage introuvable.');
+        }
+
+        $isOwner = null !== $viewer && $giftList->getUser()?->getId() === $viewer->getId();
+
+        $total = $this->wishRepository->countByList($giftList);
+        $totalPages = max(1, (int) ceil($total / $limit));
+        $wishes = $this->wishRepository->findPaginatedByList($giftList, $page, $limit);
+
+        $wishesWithReservationState = array_map(
+            static fn (Wish $wish): array => [
+                'wish' => $wish,
+                'reserved' => !$isOwner && null !== $wish->getReservedAt(),
+            ],
+            $wishes
+        );
+
+        return [
+            'giftList' => $giftList,
+            'wishes' => $wishesWithReservationState,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'totalPages' => $totalPages,
+            ],
+        ];
     }
 }
