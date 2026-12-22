@@ -6,7 +6,10 @@ namespace App\Tests\Service;
 
 use App\Entity\GiftList;
 use App\Entity\ShareLink;
+use App\Entity\User;
+use App\Entity\Wish;
 use App\Repository\ShareLinkRepository;
+use App\Repository\WishRepository;
 use App\Service\ShareLinkService;
 use App\Service\ShareTokenGenerator;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -30,7 +33,7 @@ class ShareLinkServiceTest extends TestCase
         $entityManager->expects($this->never())->method('persist');
         $entityManager->expects($this->never())->method('flush');
 
-        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
 
         $this->assertSame($existingLink, $service->getOrCreateForList($giftList));
     }
@@ -51,7 +54,7 @@ class ShareLinkServiceTest extends TestCase
             ->with($this->isInstanceOf(ShareLink::class));
         $entityManager->expects($this->once())->method('flush');
 
-        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
 
         $result = $service->getOrCreateForList($giftList);
 
@@ -82,8 +85,81 @@ class ShareLinkServiceTest extends TestCase
             ->method('flush')
             ->willThrowException($this->createStub(UniqueConstraintViolationException::class));
 
-        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
 
         $this->assertSame($concurrentLink, $service->getOrCreateForList($giftList));
+    }
+
+    public function testGetPublicViewHidesReservedStateForTheOwner(): void
+    {
+        $owner = new User();
+        $this->setEntityId($owner, 1);
+
+        $giftList = new GiftList();
+        $giftList->setUser($owner);
+
+        $reservedWish = new Wish();
+        $reservedWish->setReservedAt(new \DateTimeImmutable());
+
+        $shareLink = new ShareLink();
+        $shareLink->setList($giftList);
+
+        $shareLinkRepository = $this->createStub(ShareLinkRepository::class);
+        $shareLinkRepository->method('findOneByToken')->willReturn($shareLink);
+
+        $wishRepository = $this->createStub(WishRepository::class);
+        $wishRepository->method('countByList')->willReturn(1);
+        $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
+
+        $service = new ShareLinkService(
+            $shareLinkRepository,
+            $wishRepository,
+            $this->createStub(EntityManagerInterface::class),
+            new ShareTokenGenerator()
+        );
+
+        $view = $service->getPublicView('share-xxx', $owner, 1, 20);
+
+        $this->assertFalse($view['wishes'][0]['reserved']);
+    }
+
+    public function testGetPublicViewShowsReservedStateForAnonymousOrThirdPartyVisitors(): void
+    {
+        $owner = new User();
+        $this->setEntityId($owner, 1);
+        $visitor = new User();
+        $this->setEntityId($visitor, 2);
+
+        $giftList = new GiftList();
+        $giftList->setUser($owner);
+
+        $reservedWish = new Wish();
+        $reservedWish->setReservedAt(new \DateTimeImmutable());
+
+        $shareLink = new ShareLink();
+        $shareLink->setList($giftList);
+
+        $shareLinkRepository = $this->createStub(ShareLinkRepository::class);
+        $shareLinkRepository->method('findOneByToken')->willReturn($shareLink);
+
+        $wishRepository = $this->createStub(WishRepository::class);
+        $wishRepository->method('countByList')->willReturn(1);
+        $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
+
+        $service = new ShareLinkService(
+            $shareLinkRepository,
+            $wishRepository,
+            $this->createStub(EntityManagerInterface::class),
+            new ShareTokenGenerator()
+        );
+
+        $this->assertTrue($service->getPublicView('share-xxx', $visitor, 1, 20)['wishes'][0]['reserved']);
+        $this->assertTrue($service->getPublicView('share-xxx', null, 1, 20)['wishes'][0]['reserved']);
+    }
+
+    private function setEntityId(object $entity, int $id): void
+    {
+        $reflection = new \ReflectionProperty($entity, 'id');
+        $reflection->setValue($entity, $id);
     }
 }

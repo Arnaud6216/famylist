@@ -26,4 +26,12 @@ class ShareLinkRepository extends ServiceEntityRepository
     {
         return $this->findOneBy(['list' => $list]);
     }
+
+    /**
+     * Résout un lien de partage à partir de son jeton d'accès public (RG-SHARE-03).
+     */
+    public function findOneByToken(string $token): ?ShareLink
+    {
+        return $this->findOneBy(['token' => $token]);
+    }
 }
