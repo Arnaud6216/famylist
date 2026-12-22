@@ -43,6 +43,11 @@ class ShareLinkService
             $this->entityManager->persist($shareLink);
             $this->entityManager->flush();
         } catch (UniqueConstraintViolationException) {
+            // Doctrine ferme l'EntityManager après un flush() en échec : la lecture ci-dessous
+            // reste possible, mais toute nouvelle écriture sur $this->entityManager plus tard
+            // dans la même requête échouerait avec EntityManagerClosed. Si ce service devait un
+            // jour écrire à nouveau après cet appel, il faudrait résoudre un manager frais via
+            // ManagerRegistry::resetManager() plutôt que de réutiliser celui-ci.
             $concurrent = $this->shareLinkRepository->findOneByList($giftList);
             if (null !== $concurrent) {
                 return $concurrent;
