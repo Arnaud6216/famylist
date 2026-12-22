@@ -58,6 +58,7 @@
               type="button"
               class="wishes-section__share-btn"
               :disabled="isSharing"
+              :aria-busy="isSharing"
               @click="handleShare"
             >
               {{ isSharing ? 'Génération du lien...' : '🔗 Partager la liste' }}
