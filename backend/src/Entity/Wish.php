@@ -17,6 +17,11 @@ class Wish
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'wish_id', type: 'integer')]
+    // `shared_wish:read` expose volontairement cet identifiant séquentiel sur l'endpoint
+    // public : le futur bouton de réservation (#13) en aura besoin pour cibler le souhait.
+    // Un visiteur peut en déduire approximativement le volume global de souhaits créés sur
+    // la plateforme ; jugé négligeable au regard des données réellement sensibles (jamais
+    // exposées : reservedAt, reservedBy).
     #[Groups(['wish:read', 'shared_wish:read'])]
     /** @phpstan-ignore property.unusedType */
     private ?int $id = null;
