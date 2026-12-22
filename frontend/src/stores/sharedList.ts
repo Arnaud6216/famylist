@@ -79,6 +79,9 @@ export const useSharedListStore = defineStore('sharedList', () => {
     if (generation !== requestGeneration) {
       // Le visiteur a changé de lien de partage (ou revisité celui-ci) pendant le chargement
       // de la page suivante : ne surtout pas fusionner ces souhaits avec la liste actuelle.
+      // isLoadingMore reste cohérent avec le chemin normal ci-dessous plutôt que de rester
+      // bloqué à true si un futur appelant ne passe pas par reset() avant une telle requête.
+      isLoadingMore.value = false
       return
     }
 
