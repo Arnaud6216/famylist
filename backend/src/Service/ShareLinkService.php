@@ -107,6 +107,12 @@ class ShareLinkService
 
         $isOwner = null !== $viewer && $giftList->getUser()?->getId() === $viewer->getId();
 
+        // Re-borne défensivement page/limit : le contrôleur le fait déjà, mais cette méthode
+        // publique ne doit pas dépendre de cet unique appelant pour éviter une division par
+        // zéro si un futur appelant (commande console, autre contrôleur...) oublie de le faire.
+        $page = max(1, $page);
+        $limit = max(1, $limit);
+
         $total = $this->wishRepository->countByList($giftList);
         $totalPages = max(1, (int) ceil($total / $limit));
         $wishes = $this->wishRepository->findPaginatedByList($giftList, $page, $limit);
