@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Entity\GiftList;
 use App\Entity\ShareLink;
+use App\Exception\ShareLinkCreationException;
 use App\Repository\ShareLinkRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,7 +48,7 @@ class ShareLinkService
                 return $concurrent;
             }
 
-            throw new \RuntimeException('Impossible de générer le lien de partage.');
+            throw new ShareLinkCreationException('Impossible de générer le lien de partage.');
         }
 
         return $shareLink;
