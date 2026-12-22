@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Entity\GiftList;
+use App\Entity\ShareLink;
+use App\Exception\ShareLinkCreationException;
+use App\Repository\ShareLinkRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+
+class ShareLinkService
+{
+    public function __construct(
+        private readonly ShareLinkRepository $shareLinkRepository,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ShareTokenGenerator $shareTokenGenerator,
+    ) {
+    }
+
+    /**
+     * Retourne le lien de partage existant d'une liste, ou en crée un nouveau si absent (RG-SHARE-02 : 1:1 strict).
+     *
+     * Deux requêtes concurrentes pour la même liste peuvent toutes deux constater l'absence de
+     * lien avant qu'aucune n'ait persisté : la contrainte UNIQUE de `share_links.list_id` fait
+     * alors échouer la seconde insertion. On récupère dans ce cas le lien créé par la requête
+     * concurrente plutôt que de laisser l'erreur remonter en 500.
+     */
+    public function getOrCreateForList(GiftList $giftList): ShareLink
+    {
+        $existing = $this->shareLinkRepository->findOneByList($giftList);
+        if (null !== $existing) {
+            return $existing;
+        }
+
+        $shareLink = new ShareLink();
+        $shareLink->setToken($this->shareTokenGenerator->generate());
+        $shareLink->setList($giftList);
+
+        try {
+            $this->entityManager->persist($shareLink);
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException) {
+            // Doctrine ferme l'EntityManager après un flush() en échec : la lecture ci-dessous
+            // reste possible, mais toute nouvelle écriture sur $this->entityManager plus tard
+            // dans la même requête échouerait avec EntityManagerClosed. Si ce service devait un
+            // jour écrire à nouveau après cet appel, il faudrait résoudre un manager frais via
+            // ManagerRegistry::resetManager() plutôt que de réutiliser celui-ci.
+            $concurrent = $this->shareLinkRepository->findOneByList($giftList);
+            if (null !== $concurrent) {
+                return $concurrent;
+            }
+
+            throw new ShareLinkCreationException('Impossible de générer le lien de partage.');
+        }
+
+        return $shareLink;
+    }
+}

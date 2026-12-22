@@ -209,6 +209,50 @@
     }
   }
 
+  &__header-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+
+    @include mobile {
+      width: 100%;
+      flex-direction: column;
+    }
+  }
+
+  &__share-btn {
+    min-height: 44px;
+    padding: 0.7rem 1.35rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+
+    @include mobile {
+      width: 100%;
+    }
+
+    &:hover:not(:disabled) {
+      background: var(--color-bg-alt);
+      border-color: var(--color-primary-light);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
   &__pagination {
     display: flex;
     justify-content: center;

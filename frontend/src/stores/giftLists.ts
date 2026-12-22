@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { requestJson } from '@/utils/api'
-import type { GiftList, GiftListMutationResult, GiftListPayload } from '@/types/giftList'
+import type {
+  GiftList,
+  GiftListMutationResult,
+  GiftListPayload,
+  ShareLink,
+  ShareLinkResult,
+} from '@/types/giftList'
 
 export const useGiftListsStore = defineStore('giftLists', () => {
   const lists = ref<GiftList[]>([])
@@ -104,6 +110,26 @@ export const useGiftListsStore = defineStore('giftLists', () => {
     }
   }
 
+  async function shareList(id: number): Promise<ShareLinkResult> {
+    const result = await requestJson<{ shareLink: ShareLink }>(
+      `/api/lists/${id}/share`,
+      { method: 'POST' },
+      'Impossible de générer le lien de partage.'
+    )
+
+    if (result.ok && result.data) {
+      return {
+        success: true,
+        shareLink: result.data.shareLink,
+      }
+    }
+
+    return {
+      success: false,
+      message: result.message,
+    }
+  }
+
   function resetLists(): void {
     lists.value = []
     error.value = null
@@ -118,6 +144,7 @@ export const useGiftListsStore = defineStore('giftLists', () => {
     createList,
     updateList,
     deleteList,
+    shareList,
     resetLists,
   }
 })

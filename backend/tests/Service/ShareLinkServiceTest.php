@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Service;
+
+use App\Entity\GiftList;
+use App\Entity\ShareLink;
+use App\Repository\ShareLinkRepository;
+use App\Service\ShareLinkService;
+use App\Service\ShareTokenGenerator;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\TestCase;
+
+class ShareLinkServiceTest extends TestCase
+{
+    public function testGetOrCreateForListReturnsExistingLinkWhenAlreadyPresent(): void
+    {
+        $giftList = new GiftList();
+        $existingLink = new ShareLink();
+
+        $repository = $this->createMock(ShareLinkRepository::class);
+        $repository->expects($this->once())
+            ->method('findOneByList')
+            ->with($giftList)
+            ->willReturn($existingLink);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->never())->method('persist');
+        $entityManager->expects($this->never())->method('flush');
+
+        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+
+        $this->assertSame($existingLink, $service->getOrCreateForList($giftList));
+    }
+
+    public function testGetOrCreateForListCreatesNewLinkWhenNoneStoredYet(): void
+    {
+        $giftList = new GiftList();
+
+        $repository = $this->createMock(ShareLinkRepository::class);
+        $repository->expects($this->once())
+            ->method('findOneByList')
+            ->with($giftList)
+            ->willReturn(null);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->once())
+            ->method('persist')
+            ->with($this->isInstanceOf(ShareLink::class));
+        $entityManager->expects($this->once())->method('flush');
+
+        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+
+        $result = $service->getOrCreateForList($giftList);
+
+        $this->assertMatchesRegularExpression('/^share-[0-9a-f]{32}$/', (string) $result->getToken());
+        $this->assertSame($giftList, $result->getList());
+    }
+
+    /**
+     * Simule la course concurrentielle (RG-SHARE-02) : la contrainte UNIQUE sur
+     * share_links.list_id fait échouer le flush, le service doit alors renvoyer le
+     * lien créé entre-temps par la requête concurrente plutôt que de laisser
+     * l'exception remonter.
+     */
+    public function testGetOrCreateForListRecoversFromConcurrentCreation(): void
+    {
+        $giftList = new GiftList();
+        $concurrentLink = new ShareLink();
+
+        $repository = $this->createMock(ShareLinkRepository::class);
+        $repository->expects($this->exactly(2))
+            ->method('findOneByList')
+            ->with($giftList)
+            ->willReturnOnConsecutiveCalls(null, $concurrentLink);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->once())->method('persist');
+        $entityManager->expects($this->once())
+            ->method('flush')
+            ->willThrowException($this->createStub(UniqueConstraintViolationException::class));
+
+        $service = new ShareLinkService($repository, $entityManager, new ShareTokenGenerator());
+
+        $this->assertSame($concurrentLink, $service->getOrCreateForList($giftList));
+    }
+}
