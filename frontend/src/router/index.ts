@@ -35,6 +35,11 @@ const router = createRouter({
       component: () => import('@/views/ListDetail/ListDetailView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/shared/:token',
+      name: 'shared-list',
+      component: () => import('@/views/SharedList/SharedListView.vue'),
+    },
   ],
 })
 

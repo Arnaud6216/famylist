@@ -22,15 +22,15 @@ class GiftList
     private ?int $id = null;
 
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['list:read'])]
+    #[Groups(['list:read', 'shared_list:read'])]
     private ?string $title = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['list:read'])]
+    #[Groups(['list:read', 'shared_list:read'])]
     private ?string $description = null;
 
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
-    #[Groups(['list:read'])]
+    #[Groups(['list:read', 'shared_list:read'])]
     private \DateTimeImmutable $createdAt;
 
     #[ORM\ManyToOne(targetEntity: User::class)]

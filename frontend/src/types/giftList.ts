@@ -16,3 +16,14 @@ export interface GiftListMutationResult {
   message?: string
   errors?: Record<string, string[] | string>
 }
+
+export interface ShareLink {
+  token: string
+  createdAt: string
+}
+
+export interface ShareLinkResult {
+  success: boolean
+  shareLink?: ShareLink
+  message?: string
+}
