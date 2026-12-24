@@ -123,6 +123,25 @@
       cursor: not-allowed;
     }
   }
+
+  &__copy-feedback {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    font-weight: 700;
+
+    &--success {
+      background: var(--color-success-bg);
+      color: var(--color-success);
+    }
+
+    &--error {
+      background: var(--color-danger-bg);
+      color: var(--color-danger);
+    }
+  }
 }
 
 .navbar {

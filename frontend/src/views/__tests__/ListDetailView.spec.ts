@@ -99,7 +99,7 @@ describe('ListDetailView', () => {
     expect(deleteSpy).toHaveBeenCalledWith(21)
   })
 
-  it('generates a share link and copies it to the clipboard', async () => {
+  it('generates a share link and shows it with a manual copy button (no automatic clipboard write)', async () => {
     const wishesStore = useWishesStore()
     vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
       wishesStore.currentList = {
@@ -137,13 +137,28 @@ describe('ListDetailView', () => {
     await flushPromises()
 
     expect(shareSpy).toHaveBeenCalledWith(5)
+    // Générer le lien ne tente plus de le copier automatiquement : seule la bulle dédiée
+    // avec le bouton "Copier" apparaît.
+    expect(writeTextMock).not.toHaveBeenCalled()
+    expect(wrapper.find('.list-detail-page__copy-feedback').exists()).toBe(false)
+    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(true)
+    expect(wrapper.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
+
+    await wrapper.find('.list-detail-page__copy-btn').trigger('click')
+    await flushPromises()
+
     expect(writeTextMock).toHaveBeenCalledWith(
       expect.stringContaining('/shared/share-abcdef0123456789abcdef0123456789')
     )
-    expect(wrapper.text()).toContain('Lien de partage copié')
+    // Le message de confirmation s'affiche dans le même cadre que le lien, pas ailleurs.
+    const infoBubble = wrapper.find('.list-detail-page__alert--info')
+    expect(infoBubble.exists()).toBe(true)
+    expect(infoBubble.find('.list-detail-page__copy-feedback--success').text()).toContain(
+      'Lien copié'
+    )
   })
 
-  it('shows a dedicated info bubble (not the error one) with a manual copy button when the clipboard write fails', async () => {
+  it('shows the copy-failure message inside the same link bubble (not a separate banner)', async () => {
     const wishesStore = useWishesStore()
     vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
       wishesStore.currentList = {
@@ -171,7 +186,6 @@ describe('ListDetailView', () => {
     })
 
     const wrapper = mount(ListDetailView, {
-      attachTo: document.body,
       global: {
         stubs: {
           'router-link': { template: '<a><slot /></a>' },
@@ -184,30 +198,34 @@ describe('ListDetailView', () => {
     await wrapper.find('.wishes-section__share-btn').trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).not.toContain('Lien de partage copié dans le presse-papier')
-    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
+    expect(wrapper.find('.list-detail-page__copy-feedback').exists()).toBe(false)
     expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Copie automatique impossible')
-    expect(wrapper.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
 
-    // Un nouveau clic sur "Copier" relance la copie depuis un vrai geste utilisateur, qui
-    // réussit cette fois (contrairement à la première tentative lancée après l'attente réseau).
+    await wrapper.find('.list-detail-page__copy-btn').trigger('click')
+    await flushPromises()
+
+    // Le constat d'échec apparaît dans le même cadre que le lien, pas dans une bannière
+    // séparée ailleurs sur la page.
+    const infoBubble = wrapper.find('.list-detail-page__alert--info')
+    expect(infoBubble.exists()).toBe(true)
+    expect(infoBubble.find('.list-detail-page__copy-feedback--error').text()).toContain(
+      'Impossible de copier automatiquement le lien de partage'
+    )
+    expect(infoBubble.find('.list-detail-page__copy-feedback--success').exists()).toBe(false)
+    expect(infoBubble.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
+
+    // Un nouveau clic sur "Copier" réussit cette fois : l'erreur disparaît, le lien reste.
     await wrapper.find('.list-detail-page__copy-btn').trigger('click')
     await flushPromises()
 
     expect(writeTextMock).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('Lien de partage copié dans le presse-papier')
-    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(false)
-    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
-
-    // Le bouton "Copier" disparaît avec la bulle : le focus doit revenir sur un élément
-    // stable (le bouton "Partager") plutôt que de retomber sur <body>.
-    expect(document.activeElement).toBe(wrapper.find('.wishes-section__share-btn').element)
-
-    wrapper.unmount()
+    expect(infoBubble.find('.list-detail-page__copy-feedback--error').exists()).toBe(false)
+    expect(infoBubble.find('.list-detail-page__copy-feedback--success').text()).toContain(
+      'Lien copié'
+    )
   })
 
-  it('keeps only the info bubble (no error banner) when the manual retry copy also fails', async () => {
+  it('keeps the link and the failure message together when the manual retry copy also fails', async () => {
     const wishesStore = useWishesStore()
     vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
       wishesStore.currentList = {
@@ -247,12 +265,16 @@ describe('ListDetailView', () => {
     await wrapper.find('.list-detail-page__copy-btn').trigger('click')
     await flushPromises()
 
+    await wrapper.find('.list-detail-page__copy-btn').trigger('click')
+    await flushPromises()
+
     expect(writeTextMock).toHaveBeenCalledTimes(2)
-    // Ne surtout pas empiler une bannière d'erreur à côté de la bulle info : ça recréerait
-    // la confusion que cette bulle dédiée est censée éviter.
-    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
-    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(true)
-    expect(wrapper.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
+    // Le constat d'échec et le lien (avec son bouton "Copier" pour réessayer) restent
+    // affichés ensemble, dans le même cadre.
+    const infoBubble = wrapper.find('.list-detail-page__alert--info')
+    expect(infoBubble.exists()).toBe(true)
+    expect(infoBubble.find('.list-detail-page__copy-feedback--error').exists()).toBe(true)
+    expect(infoBubble.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
   })
 
   it('shows an error when share link generation fails', async () => {

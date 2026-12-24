@@ -55,7 +55,6 @@
           </div>
           <div class="wishes-section__header-actions">
             <button
-              ref="shareButtonRef"
               type="button"
               class="wishes-section__share-btn"
               :disabled="isSharing"
@@ -92,12 +91,12 @@
         </div>
 
         <div
-          v-if="shareLinkToCopy"
+          v-if="shareLink"
           class="list-detail-page__alert list-detail-page__alert--info"
         >
           <p class="list-detail-page__alert-text" role="status" aria-live="polite">
-            Copie automatique impossible. Lien de partage :
-            <span class="list-detail-page__share-link">{{ shareLinkToCopy }}</span>
+            Lien de partage :
+            <span class="list-detail-page__share-link">{{ shareLink }}</span>
           </p>
           <button
             type="button"
@@ -108,6 +107,21 @@
           >
             {{ isCopying ? 'Copie...' : 'Copier' }}
           </button>
+          <p
+            v-if="copyFeedback"
+            class="list-detail-page__copy-feedback list-detail-page__copy-feedback--success"
+            role="status"
+            aria-live="polite"
+          >
+            {{ copyFeedback }}
+          </p>
+          <p
+            v-else-if="copyError"
+            class="list-detail-page__copy-feedback list-detail-page__copy-feedback--error"
+            role="alert"
+          >
+            {{ copyError }}
+          </p>
         </div>
 
         <div
@@ -177,7 +191,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWishesStore } from '@/stores/wishes'
@@ -198,10 +212,11 @@ const listId = computed(() => Number(route.params.id))
 
 const feedbackMessage = ref<string | null>(null)
 const shareError = ref<string | null>(null)
-const shareLinkToCopy = ref<string | null>(null)
+const copyError = ref<string | null>(null)
+const copyFeedback = ref<string | null>(null)
+const shareLink = ref<string | null>(null)
 const isSharing = ref<boolean>(false)
 const isCopying = ref<boolean>(false)
-const shareButtonRef = ref<HTMLButtonElement | null>(null)
 const isFormModalOpen = ref<boolean>(false)
 const wishBeingEdited = ref<Wish | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -216,7 +231,8 @@ async function handleShare(): Promise<void> {
   isSharing.value = true
   feedbackMessage.value = null
   shareError.value = null
-  shareLinkToCopy.value = null
+  copyError.value = null
+  copyFeedback.value = null
 
   try {
     const result = await giftListsStore.shareList(listId.value)
@@ -226,42 +242,26 @@ async function handleShare(): Promise<void> {
       return
     }
 
-    const shareUrl = `${window.location.origin}/shared/${result.shareLink.token}`
-
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
-    } catch {
-      // La copie automatique nécessite un geste utilisateur récent (activation transitoire) :
-      // si l'appel réseau précédent a été trop long, le navigateur la refuse. On affiche alors
-      // le lien dans une bulle neutre dédiée avec un bouton "Copier" (nouveau clic = nouvelle
-      // tentative, qui réussit normalement puisqu'elle part d'un geste utilisateur direct).
-      shareLinkToCopy.value = shareUrl
-    }
+    shareLink.value = `${window.location.origin}/shared/${result.shareLink.token}`
   } finally {
     isSharing.value = false
   }
 }
 
 async function handleCopyShareLink(): Promise<void> {
-  if (!shareLinkToCopy.value || isCopying.value) {
+  if (!shareLink.value || isCopying.value) {
     return
   }
 
   isCopying.value = true
+  copyError.value = null
+  copyFeedback.value = null
 
   try {
-    await navigator.clipboard.writeText(shareLinkToCopy.value)
-    feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
-    shareLinkToCopy.value = null
-    // La bulle (et son bouton "Copier") disparaît du DOM : on replace le focus sur un
-    // élément stable plutôt que de le laisser retomber sur <body>.
-    await nextTick()
-    shareButtonRef.value?.focus()
+    await navigator.clipboard.writeText(shareLink.value)
+    copyFeedback.value = 'Lien copié dans le presse-papier !'
   } catch {
-    // La bulle reste affichée (lien + bouton) pour permettre de réessayer ou de sélectionner
-    // le texte manuellement : pas de bannière d'erreur séparée, qui recréerait exactement la
-    // confusion visuelle que cette bulle dédiée est censée éviter.
+    copyError.value = 'Impossible de copier automatiquement le lien de partage.'
   } finally {
     isCopying.value = false
   }
@@ -273,7 +273,9 @@ function openCreateModal(): void {
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
   shareError.value = null
-  shareLinkToCopy.value = null
+  shareLink.value = null
+  copyError.value = null
+  copyFeedback.value = null
   isFormModalOpen.value = true
 }
 
@@ -283,7 +285,9 @@ function openEditModal(wish: Wish): void {
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
   shareError.value = null
-  shareLinkToCopy.value = null
+  shareLink.value = null
+  copyError.value = null
+  copyFeedback.value = null
   isFormModalOpen.value = true
 }
 
@@ -309,7 +313,9 @@ async function handleFormSubmit(payload: WishPayload): Promise<void> {
         result.message ||
         (wishBeingEdited.value ? 'Souhait mis à jour avec succès.' : 'Souhait ajouté avec succès.')
       shareError.value = null
-      shareLinkToCopy.value = null
+      shareLink.value = null
+      copyError.value = null
+      copyFeedback.value = null
       closeFormModal()
     } else {
       formServerError.value = result.message || "Impossible d'enregistrer le souhait."
@@ -325,7 +331,9 @@ function openDeleteModal(wish: Wish): void {
   deleteError.value = null
   feedbackMessage.value = null
   shareError.value = null
-  shareLinkToCopy.value = null
+  shareLink.value = null
+  copyError.value = null
+  copyFeedback.value = null
 }
 
 function closeDeleteModal(): void {
@@ -344,7 +352,9 @@ async function handleDeleteConfirm(): Promise<void> {
     if (result.success) {
       feedbackMessage.value = result.message || 'Souhait supprimé avec succès.'
       shareError.value = null
-      shareLinkToCopy.value = null
+      shareLink.value = null
+      copyError.value = null
+      copyFeedback.value = null
       closeDeleteModal()
     } else {
       deleteError.value = result.message || 'Impossible de supprimer le souhait.'
@@ -368,7 +378,9 @@ watch(
   (id) => {
     feedbackMessage.value = null
     shareError.value = null
-    shareLinkToCopy.value = null
+    shareLink.value = null
+    copyError.value = null
+    copyFeedback.value = null
     if (!Number.isInteger(id) || id <= 0) {
       wishesStore.resetWishes()
       wishesStore.setError('Identifiant de liste invalide.')
