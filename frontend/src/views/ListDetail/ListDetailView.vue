@@ -91,6 +91,25 @@
         </div>
 
         <div
+          v-if="shareLinkToCopy"
+          class="list-detail-page__alert list-detail-page__alert--info"
+          role="status"
+          aria-live="polite"
+        >
+          <p class="list-detail-page__alert-text">
+            Copie automatique impossible. Lien de partage :
+            <span class="list-detail-page__share-link">{{ shareLinkToCopy }}</span>
+          </p>
+          <button
+            type="button"
+            class="list-detail-page__copy-btn"
+            @click="handleCopyShareLink"
+          >
+            Copier
+          </button>
+        </div>
+
+        <div
           v-if="wishesStore.wishes.length === 0"
           class="list-detail-page__empty"
         >
@@ -178,6 +197,7 @@ const listId = computed(() => Number(route.params.id))
 
 const feedbackMessage = ref<string | null>(null)
 const shareError = ref<string | null>(null)
+const shareLinkToCopy = ref<string | null>(null)
 const isSharing = ref<boolean>(false)
 const isFormModalOpen = ref<boolean>(false)
 const wishBeingEdited = ref<Wish | null>(null)
@@ -193,6 +213,7 @@ async function handleShare(): Promise<void> {
   isSharing.value = true
   feedbackMessage.value = null
   shareError.value = null
+  shareLinkToCopy.value = null
 
   try {
     const result = await giftListsStore.shareList(listId.value)
@@ -208,10 +229,28 @@ async function handleShare(): Promise<void> {
       await navigator.clipboard.writeText(shareUrl)
       feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
     } catch {
-      shareError.value = `Impossible de copier automatiquement. Lien de partage : ${shareUrl}`
+      // La copie automatique nécessite un geste utilisateur récent (activation transitoire) :
+      // si l'appel réseau précédent a été trop long, le navigateur la refuse. On affiche alors
+      // le lien dans une bulle neutre dédiée avec un bouton "Copier" (nouveau clic = nouvelle
+      // tentative, qui réussit normalement puisqu'elle part d'un geste utilisateur direct).
+      shareLinkToCopy.value = shareUrl
     }
   } finally {
     isSharing.value = false
+  }
+}
+
+async function handleCopyShareLink(): Promise<void> {
+  if (!shareLinkToCopy.value) {
+    return
+  }
+
+  try {
+    await navigator.clipboard.writeText(shareLinkToCopy.value)
+    feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
+    shareLinkToCopy.value = null
+  } catch {
+    shareError.value = 'Impossible de copier automatiquement. Sélectionnez et copiez le lien manuellement.'
   }
 }
 
@@ -221,6 +260,7 @@ function openCreateModal(): void {
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
   shareError.value = null
+  shareLinkToCopy.value = null
   isFormModalOpen.value = true
 }
 
@@ -230,6 +270,7 @@ function openEditModal(wish: Wish): void {
   formServerFieldErrors.value = {}
   feedbackMessage.value = null
   shareError.value = null
+  shareLinkToCopy.value = null
   isFormModalOpen.value = true
 }
 
@@ -255,6 +296,7 @@ async function handleFormSubmit(payload: WishPayload): Promise<void> {
         result.message ||
         (wishBeingEdited.value ? 'Souhait mis à jour avec succès.' : 'Souhait ajouté avec succès.')
       shareError.value = null
+      shareLinkToCopy.value = null
       closeFormModal()
     } else {
       formServerError.value = result.message || "Impossible d'enregistrer le souhait."
@@ -270,6 +312,7 @@ function openDeleteModal(wish: Wish): void {
   deleteError.value = null
   feedbackMessage.value = null
   shareError.value = null
+  shareLinkToCopy.value = null
 }
 
 function closeDeleteModal(): void {
@@ -288,6 +331,7 @@ async function handleDeleteConfirm(): Promise<void> {
     if (result.success) {
       feedbackMessage.value = result.message || 'Souhait supprimé avec succès.'
       shareError.value = null
+      shareLinkToCopy.value = null
       closeDeleteModal()
     } else {
       deleteError.value = result.message || 'Impossible de supprimer le souhait.'
@@ -311,6 +355,7 @@ watch(
   (id) => {
     feedbackMessage.value = null
     shareError.value = null
+    shareLinkToCopy.value = null
     if (!Number.isInteger(id) || id <= 0) {
       wishesStore.resetWishes()
       wishesStore.setError('Identifiant de liste invalide.')

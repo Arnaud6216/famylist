@@ -143,7 +143,7 @@ describe('ListDetailView', () => {
     expect(wrapper.text()).toContain('Lien de partage copié')
   })
 
-  it('falls back to showing the raw link when the clipboard write fails', async () => {
+  it('shows a dedicated info bubble (not the error one) with a manual copy button when the clipboard write fails', async () => {
     const wishesStore = useWishesStore()
     vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
       wishesStore.currentList = {
@@ -161,8 +161,12 @@ describe('ListDetailView', () => {
       shareLink: { token: 'share-abcdef0123456789abcdef0123456789', createdAt: '2026-12-22T10:00:00Z' },
     })
 
+    const writeTextMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
     Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      value: { writeText: writeTextMock },
       configurable: true,
     })
 
@@ -180,8 +184,19 @@ describe('ListDetailView', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('Lien de partage copié dans le presse-papier')
-    expect(wrapper.text()).toContain('Impossible de copier automatiquement')
+    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
+    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Copie automatique impossible')
     expect(wrapper.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
+
+    // Un nouveau clic sur "Copier" relance la copie depuis un vrai geste utilisateur, qui
+    // réussit cette fois (contrairement à la première tentative lancée après l'attente réseau).
+    await wrapper.find('.list-detail-page__copy-btn').trigger('click')
+    await flushPromises()
+
+    expect(writeTextMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Lien de partage copié dans le presse-papier')
+    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(false)
   })
 
   it('shows an error when share link generation fails', async () => {
