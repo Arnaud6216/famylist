@@ -197,6 +197,55 @@ describe('ListDetailView', () => {
     expect(writeTextMock).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('Lien de partage copié dans le presse-papier')
     expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(false)
+    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
+  })
+
+  it('keeps only the info bubble (no error banner) when the manual retry copy also fails', async () => {
+    const wishesStore = useWishesStore()
+    vi.spyOn(wishesStore, 'fetchListWithWishes').mockImplementation(async () => {
+      wishesStore.currentList = {
+        id: 5,
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      wishesStore.wishes = []
+    })
+
+    const giftListsStore = useGiftListsStore()
+    vi.spyOn(giftListsStore, 'shareList').mockResolvedValue({
+      success: true,
+      shareLink: { token: 'share-abcdef0123456789abcdef0123456789', createdAt: '2026-12-22T10:00:00Z' },
+    })
+
+    const writeTextMock = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const wrapper = mount(ListDetailView, {
+      global: {
+        stubs: {
+          'router-link': { template: '<a><slot /></a>' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    await wrapper.find('.wishes-section__share-btn').trigger('click')
+    await flushPromises()
+
+    await wrapper.find('.list-detail-page__copy-btn').trigger('click')
+    await flushPromises()
+
+    expect(writeTextMock).toHaveBeenCalledTimes(2)
+    // Ne surtout pas empiler une bannière d'erreur à côté de la bulle info : ça recréerait
+    // la confusion que cette bulle dédiée est censée éviter.
+    expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
+    expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(true)
+    expect(wrapper.text()).toContain('/shared/share-abcdef0123456789abcdef0123456789')
   })
 
   it('shows an error when share link generation fails', async () => {

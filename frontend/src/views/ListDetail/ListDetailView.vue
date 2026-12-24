@@ -103,9 +103,11 @@
           <button
             type="button"
             class="list-detail-page__copy-btn"
+            :disabled="isCopying"
+            :aria-busy="isCopying"
             @click="handleCopyShareLink"
           >
-            Copier
+            {{ isCopying ? 'Copie...' : 'Copier' }}
           </button>
         </div>
 
@@ -199,6 +201,7 @@ const feedbackMessage = ref<string | null>(null)
 const shareError = ref<string | null>(null)
 const shareLinkToCopy = ref<string | null>(null)
 const isSharing = ref<boolean>(false)
+const isCopying = ref<boolean>(false)
 const isFormModalOpen = ref<boolean>(false)
 const wishBeingEdited = ref<Wish | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -241,16 +244,23 @@ async function handleShare(): Promise<void> {
 }
 
 async function handleCopyShareLink(): Promise<void> {
-  if (!shareLinkToCopy.value) {
+  if (!shareLinkToCopy.value || isCopying.value) {
     return
   }
+
+  isCopying.value = true
 
   try {
     await navigator.clipboard.writeText(shareLinkToCopy.value)
     feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
+    shareError.value = null
     shareLinkToCopy.value = null
   } catch {
-    shareError.value = 'Impossible de copier automatiquement. Sélectionnez et copiez le lien manuellement.'
+    // La bulle reste affichée (lien + bouton) pour permettre de réessayer ou de sélectionner
+    // le texte manuellement : pas de bannière d'erreur séparée, qui recréerait exactement la
+    // confusion visuelle que cette bulle dédiée est censée éviter.
+  } finally {
+    isCopying.value = false
   }
 }
 

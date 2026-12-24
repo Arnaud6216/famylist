@@ -107,7 +107,7 @@
       width: 100%;
     }
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--color-primary-light);
       color: var(--color-surface);
       border-color: var(--color-primary-light);
@@ -116,6 +116,11 @@
     &:focus-visible {
       outline: 2px solid var(--color-primary);
       outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
   }
 }
