@@ -171,6 +171,7 @@ describe('ListDetailView', () => {
     })
 
     const wrapper = mount(ListDetailView, {
+      attachTo: document.body,
       global: {
         stubs: {
           'router-link': { template: '<a><slot /></a>' },
@@ -198,6 +199,12 @@ describe('ListDetailView', () => {
     expect(wrapper.text()).toContain('Lien de partage copié dans le presse-papier')
     expect(wrapper.find('.list-detail-page__alert--info').exists()).toBe(false)
     expect(wrapper.find('.list-detail-page__alert--error').exists()).toBe(false)
+
+    // Le bouton "Copier" disparaît avec la bulle : le focus doit revenir sur un élément
+    // stable (le bouton "Partager") plutôt que de retomber sur <body>.
+    expect(document.activeElement).toBe(wrapper.find('.wishes-section__share-btn').element)
+
+    wrapper.unmount()
   })
 
   it('keeps only the info bubble (no error banner) when the manual retry copy also fails', async () => {

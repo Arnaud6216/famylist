@@ -55,6 +55,7 @@
           </div>
           <div class="wishes-section__header-actions">
             <button
+              ref="shareButtonRef"
               type="button"
               class="wishes-section__share-btn"
               :disabled="isSharing"
@@ -93,10 +94,8 @@
         <div
           v-if="shareLinkToCopy"
           class="list-detail-page__alert list-detail-page__alert--info"
-          role="status"
-          aria-live="polite"
         >
-          <p class="list-detail-page__alert-text">
+          <p class="list-detail-page__alert-text" role="status" aria-live="polite">
             Copie automatique impossible. Lien de partage :
             <span class="list-detail-page__share-link">{{ shareLinkToCopy }}</span>
           </p>
@@ -178,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWishesStore } from '@/stores/wishes'
@@ -202,6 +201,7 @@ const shareError = ref<string | null>(null)
 const shareLinkToCopy = ref<string | null>(null)
 const isSharing = ref<boolean>(false)
 const isCopying = ref<boolean>(false)
+const shareButtonRef = ref<HTMLButtonElement | null>(null)
 const isFormModalOpen = ref<boolean>(false)
 const wishBeingEdited = ref<Wish | null>(null)
 const isFormSubmitting = ref<boolean>(false)
@@ -253,8 +253,11 @@ async function handleCopyShareLink(): Promise<void> {
   try {
     await navigator.clipboard.writeText(shareLinkToCopy.value)
     feedbackMessage.value = 'Lien de partage copié dans le presse-papier !'
-    shareError.value = null
     shareLinkToCopy.value = null
+    // La bulle (et son bouton "Copier") disparaît du DOM : on replace le focus sur un
+    // élément stable plutôt que de le laisser retomber sur <body>.
+    await nextTick()
+    shareButtonRef.value?.focus()
   } catch {
     // La bulle reste affichée (lien + bouton) pour permettre de réessayer ou de sélectionner
     // le texte manuellement : pas de bannière d'erreur séparée, qui recréerait exactement la
