@@ -23,6 +23,7 @@ describe('useSharedListStore', () => {
     pictureUrl: null,
     createdAt: '2026-12-05T10:00:00Z',
     reserved: false,
+    reservedByMe: false,
   }
 
   it('discards a stale response for a token that is no longer the active one', async () => {
@@ -324,18 +325,78 @@ describe('useSharedListStore', () => {
     expect(store.error).toBe('Impossible de charger plus de souhaits.')
   })
 
+  it('reserves a wish and replaces it with the updated server state', async () => {
+    const store = useSharedListStore()
+    store.wishes = [sampleWish]
+
+    const reservedWish = { ...sampleWish, reserved: true, reservedByMe: true }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ message: 'Réservation effectuée avec succès.', wish: reservedWish }),
+      })
+    )
+
+    await store.reserveWish(sampleWish.id)
+
+    expect(store.wishes[0]).toEqual(reservedWish)
+    expect(store.reserveError).toBeNull()
+    expect(store.reservingWishId).toBeNull()
+  })
+
+  it('marks a wish as reserved by someone else on a 409 conflict, without crediting the viewer', async () => {
+    const store = useSharedListStore()
+    store.wishes = [sampleWish]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ message: "Ce cadeau vient tout juste d'être réservé par un autre proche." }),
+      })
+    )
+
+    await store.reserveWish(sampleWish.id)
+
+    expect(store.wishes[0]).toEqual({ ...sampleWish, reserved: true, reservedByMe: false })
+    expect(store.reserveError).toBe("Ce cadeau vient tout juste d'être réservé par un autre proche.")
+    expect(store.reservingWishId).toBeNull()
+  })
+
+  it('ignores a reserveWish call while another reservation is already in flight', async () => {
+    const store = useSharedListStore()
+    store.wishes = [sampleWish]
+    store.reservingWishId = 99
+
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await store.reserveWish(sampleWish.id)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('resets to the initial state', () => {
     const store = useSharedListStore()
     store.list = sampleList
+    store.isOwner = true
     store.wishes = [sampleWish]
     store.notFound = true
     store.error = 'oops'
+    store.reservingWishId = sampleWish.id
+    store.reserveError = 'oops'
 
     store.reset()
 
     expect(store.list).toBeNull()
+    expect(store.isOwner).toBe(false)
     expect(store.wishes).toEqual([])
     expect(store.notFound).toBe(false)
     expect(store.error).toBeNull()
+    expect(store.reservingWishId).toBeNull()
+    expect(store.reserveError).toBeNull()
   })
 })

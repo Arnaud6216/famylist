@@ -120,7 +120,9 @@ class ShareLinkServiceTest extends TestCase
 
         $view = $service->getPublicView('share-xxx', $owner, 1, 20);
 
+        $this->assertTrue($view['isOwner']);
         $this->assertFalse($view['wishes'][0]['reserved']);
+        $this->assertFalse($view['wishes'][0]['reservedByMe']);
     }
 
     public function testGetPublicViewShowsReservedStateForAnonymousOrThirdPartyVisitors(): void
@@ -153,8 +155,55 @@ class ShareLinkServiceTest extends TestCase
             new ShareTokenGenerator()
         );
 
-        $this->assertTrue($service->getPublicView('share-xxx', $visitor, 1, 20)['wishes'][0]['reserved']);
-        $this->assertTrue($service->getPublicView('share-xxx', null, 1, 20)['wishes'][0]['reserved']);
+        $visitorView = $service->getPublicView('share-xxx', $visitor, 1, 20);
+        $anonymousView = $service->getPublicView('share-xxx', null, 1, 20);
+
+        $this->assertFalse($visitorView['isOwner']);
+        $this->assertTrue($visitorView['wishes'][0]['reserved']);
+        $this->assertFalse($visitorView['wishes'][0]['reservedByMe']);
+        $this->assertFalse($anonymousView['isOwner']);
+        $this->assertTrue($anonymousView['wishes'][0]['reserved']);
+        $this->assertFalse($anonymousView['wishes'][0]['reservedByMe']);
+    }
+
+    public function testGetPublicViewMarksReservedByMeForTheReserver(): void
+    {
+        $owner = new User();
+        $this->setEntityId($owner, 1);
+        $reserver = new User();
+        $this->setEntityId($reserver, 2);
+
+        $giftList = new GiftList();
+        $giftList->setUser($owner);
+
+        $reservedWish = new Wish();
+        $reservedWish->setReservedAt(new \DateTimeImmutable());
+        $reservedWish->setReservedBy($reserver);
+
+        $shareLink = new ShareLink();
+        $shareLink->setList($giftList);
+
+        $shareLinkRepository = $this->createStub(ShareLinkRepository::class);
+        $shareLinkRepository->method('findOneByToken')->willReturn($shareLink);
+
+        $wishRepository = $this->createStub(WishRepository::class);
+        $wishRepository->method('countByList')->willReturn(1);
+        $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
+
+        $service = new ShareLinkService(
+            $shareLinkRepository,
+            $wishRepository,
+            $this->createStub(EntityManagerInterface::class),
+            new ShareTokenGenerator()
+        );
+
+        $reserverView = $service->getPublicView('share-xxx', $reserver, 1, 20);
+        $this->assertTrue($reserverView['wishes'][0]['reservedByMe']);
+
+        $otherVisitor = new User();
+        $this->setEntityId($otherVisitor, 3);
+        $thirdPartyView = $service->getPublicView('share-xxx', $otherVisitor, 1, 20);
+        $this->assertFalse($thirdPartyView['wishes'][0]['reservedByMe']);
     }
 
     private function setEntityId(object $entity, int $id): void

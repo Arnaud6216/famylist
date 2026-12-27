@@ -355,6 +355,85 @@ class WishControllerTest extends WebTestCase
 
         $this->client->request('DELETE', '/api/wishes/1');
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('POST', '/api/wishes/1/reserve');
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testReserveWishSucceedsForNonOwner(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+
+        $this->client->loginUser($bryan);
+        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        /** @var array{wish: array{reserved: bool, reservedByMe: bool}} $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($data['wish']['reserved']);
+        $this->assertTrue($data['wish']['reservedByMe']);
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        $this->assertNotNull($persistedWish->getReservedAt());
+        $this->assertSame($bryan->getId(), $persistedWish->getReservedBy()?->getId());
+    }
+
+    public function testReserveWishForbiddenForOwner(): void
+    {
+        $arnaud = $this->createTestUser();
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+
+        $this->client->loginUser($arnaud);
+        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        $this->assertNull($persistedWish->getReservedAt());
+    }
+
+    public function testReserveWishReturnsConflictWhenAlreadyReserved(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $lysiane = $this->createTestUser('lysiane@famylist.fr', 'Lysiane');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+
+        $wish->setReservedAt(new \DateTimeImmutable());
+        $wish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($lysiane);
+        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
+
+        /** @var array{message: string} $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame("Ce cadeau vient tout juste d'être réservé par un autre proche.", $data['message']);
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        // Toujours réservé par Bryan : la tentative de Lysiane n'a pas écrasé la réservation existante.
+        $this->assertSame($bryan->getId(), $persistedWish->getReservedBy()?->getId());
+    }
+
+    public function testReserveWishReturnsNotFoundForUnknownWish(): void
+    {
+        $arnaud = $this->createTestUser();
+        $this->client->loginUser($arnaud);
+
+        $this->client->request('POST', '/api/wishes/999999/reserve');
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
     }
 
     public function testDeletingListCascadesToWishes(): void

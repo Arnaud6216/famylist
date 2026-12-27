@@ -5,12 +5,15 @@ import type { SharedList, SharedListPagination, SharedWish } from '@/types/share
 
 export const useSharedListStore = defineStore('sharedList', () => {
   const list = ref<SharedList | null>(null)
+  const isOwner = ref<boolean>(false)
   const wishes = ref<SharedWish[]>([])
   const pagination = ref<SharedListPagination | null>(null)
   const isLoading = ref<boolean>(false)
   const isLoadingMore = ref<boolean>(false)
   const notFound = ref<boolean>(false)
   const error = ref<string | null>(null)
+  const reservingWishId = ref<number | null>(null)
+  const reserveError = ref<string | null>(null)
 
   const hasMore = computed(
     () => !!pagination.value && pagination.value.page < pagination.value.totalPages
@@ -33,6 +36,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
 
     const result = await requestJson<{
       list: SharedList
+      isOwner: boolean
       wishes: SharedWish[]
       pagination: SharedListPagination
     }>(`/api/shared-lists/${token}`, { method: 'GET' }, 'Ce lien de partage est introuvable.')
@@ -44,6 +48,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
 
     if (result.ok && result.data) {
       list.value = result.data.list
+      isOwner.value = result.data.isOwner
       wishes.value = result.data.wishes
       pagination.value = result.data.pagination
     } else if (404 === result.status) {
@@ -95,27 +100,69 @@ export const useSharedListStore = defineStore('sharedList', () => {
     isLoadingMore.value = false
   }
 
+  /**
+   * Réserve un souhait (RG-RESERV-01/02/03). En cas de conflit (409 : réservé entre-temps
+   * par quelqu'un d'autre), met localement le souhait à jour en "réservé" (badge neutre) sans
+   * le marquer réservé par ce visiteur, pour refléter l'état réel sans recharger toute la page.
+   */
+  async function reserveWish(wishId: number): Promise<void> {
+    if (null !== reservingWishId.value) {
+      return
+    }
+
+    reservingWishId.value = wishId
+    reserveError.value = null
+
+    const result = await requestJson<{ wish: SharedWish }>(
+      `/api/wishes/${wishId}/reserve`,
+      { method: 'POST' },
+      'Impossible de réserver ce cadeau. Veuillez réessayer.'
+    )
+
+    if (result.ok && result.data) {
+      const updatedWish = result.data.wish
+      wishes.value = wishes.value.map((wish) => (wish.id === wishId ? updatedWish : wish))
+    } else if (409 === result.status) {
+      reserveError.value =
+        result.message || "Ce cadeau vient tout juste d'être réservé par un autre proche."
+      wishes.value = wishes.value.map((wish) =>
+        wish.id === wishId ? { ...wish, reserved: true, reservedByMe: false } : wish
+      )
+    } else {
+      reserveError.value = result.message || 'Impossible de réserver ce cadeau. Veuillez réessayer.'
+    }
+
+    reservingWishId.value = null
+  }
+
   function reset(): void {
     list.value = null
+    isOwner.value = false
     wishes.value = []
     pagination.value = null
     isLoading.value = false
     isLoadingMore.value = false
     notFound.value = false
     error.value = null
+    reservingWishId.value = null
+    reserveError.value = null
   }
 
   return {
     list,
+    isOwner,
     wishes,
     pagination,
     isLoading,
     isLoadingMore,
     notFound,
     error,
+    reservingWishId,
+    reserveError,
     hasMore,
     fetchByToken,
     loadMore,
+    reserveWish,
     reset,
   }
 })

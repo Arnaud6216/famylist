@@ -40,6 +40,7 @@ class SharedListController extends AbstractController
 
         return new JsonResponse([
             'list' => $this->normalizeSharedList($view['giftList']),
+            'isOwner' => $view['isOwner'],
             'wishes' => $this->normalizeSharedWishes($view['wishes']),
             'pagination' => $view['pagination'],
         ], Response::HTTP_OK);
@@ -57,7 +58,7 @@ class SharedListController extends AbstractController
     }
 
     /**
-     * @param list<array{wish: Wish, reserved: bool}> $wishesWithReservationState
+     * @param list<array{wish: Wish, reserved: bool, reservedByMe: bool}> $wishesWithReservationState
      *
      * @return list<array<string, mixed>>
      */
@@ -68,6 +69,7 @@ class SharedListController extends AbstractController
                 /** @var array<string, mixed> $normalized */
                 $normalized = $this->normalizer->normalize($item['wish'], 'json', ['groups' => ['shared_wish:read']]);
                 $normalized['reserved'] = $item['reserved'];
+                $normalized['reservedByMe'] = $item['reservedByMe'];
 
                 return $normalized;
             },

@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\DTO\WishDTO;
 use App\Entity\GiftList;
+use App\Entity\User;
 use App\Entity\Wish;
 use App\Exception\WishNotFoundException;
 use App\Repository\WishRepository;
@@ -120,6 +121,28 @@ class WishService
     {
         $this->entityManager->remove($wish);
         $this->entityManager->flush();
+    }
+
+    /**
+     * Réserve un souhait pour le compte de $user (RG-RESERV-01/02/03). Retourne false si le
+     * souhait a été réservé par quelqu'un (y compris $user) entre le chargement de l'entité
+     * par l'appelant et cet appel : au contrôleur de distinguer ce cas (409) d'un succès.
+     */
+    public function reserve(Wish $wish, User $user): bool
+    {
+        $wishId = $wish->getId();
+        if (null === $wishId) {
+            return false;
+        }
+
+        $reserved = $this->wishRepository->reserveIfAvailable($wishId, (int) $user->getId());
+        if ($reserved) {
+            // L'UPDATE bulk ci-dessus contourne le suivi des modifications de l'EntityManager :
+            // $wish en mémoire ne reflète pas encore reservedAt/reservedBy sans ce refresh().
+            $this->entityManager->refresh($wish);
+        }
+
+        return $reserved;
     }
 
     private function normalizePrice(mixed $price): ?string

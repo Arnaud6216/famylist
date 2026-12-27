@@ -6,6 +6,7 @@ namespace App\Controller\Api;
 
 use App\DTO\WishDTO;
 use App\Entity\GiftList;
+use App\Entity\User;
 use App\Entity\Wish;
 use App\Exception\GiftListNotFoundException;
 use App\Exception\WishNotFoundException;
@@ -127,6 +128,29 @@ class WishController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/api/wishes/{id}/reserve', name: 'api_wishes_reserve', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function reserve(int $id): JsonResponse
+    {
+        $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::RESERVE);
+        if ($wish instanceof JsonResponse) {
+            return $wish;
+        }
+
+        /** @var User $user */
+        $user = $this->getUser();
+
+        if (!$this->wishService->reserve($wish, $user)) {
+            return new JsonResponse([
+                'message' => 'Ce cadeau vient tout juste d\'être réservé par un autre proche.',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'message' => 'Réservation effectuée avec succès.',
+            'wish' => $this->normalizeReservedWish($wish),
+        ], Response::HTTP_OK);
+    }
+
     /**
      * @template T of GiftList|Wish
      *
@@ -223,6 +247,22 @@ class WishController extends AbstractController
     {
         /** @var list<array<string, mixed>> $normalized */
         $normalized = $this->normalizer->normalize($wishes, 'json', ['groups' => ['wish:read']]);
+
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeReservedWish(Wish $wish): array
+    {
+        /** @var array<string, mixed> $normalized */
+        $normalized = $this->normalizer->normalize($wish, 'json', ['groups' => ['shared_wish:read']]);
+        // Cette réponse n'est renvoyée qu'à l'appelant dont la réservation vient de réussir
+        // (WishVoter::RESERVE interdit déjà le propriétaire) : reservedByMe vaut donc toujours
+        // true ici, sans recalcul nécessaire.
+        $normalized['reserved'] = true;
+        $normalized['reservedByMe'] = true;
 
         return $normalized;
     }
