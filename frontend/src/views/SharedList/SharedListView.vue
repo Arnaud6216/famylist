@@ -122,7 +122,7 @@
 
     <ReservationLoginPromptModal
       :is-open="isLoginPromptOpen"
-      @close="isLoginPromptOpen = false"
+      @close="handleCloseLoginPrompt"
     />
   </div>
 </template>
@@ -168,6 +168,11 @@ async function handleReserve(wishId: number): Promise<void> {
   }
 
   await sharedListStore.reserveWish(token.value, wishId)
+}
+
+function handleCloseLoginPrompt(): void {
+  clearPendingReservation()
+  isLoginPromptOpen.value = false
 }
 
 async function handleRetry(): Promise<void> {

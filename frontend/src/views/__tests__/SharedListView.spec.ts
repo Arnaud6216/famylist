@@ -165,6 +165,43 @@ describe('SharedListView', () => {
     expect(readPendingReservation()).toEqual({ token: TOKEN, wishId: 21 })
   })
 
+  it('clears the pending reservation when the login prompt is cancelled (#14)', async () => {
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: false,
+          reservedByMe: false,
+        },
+      ]
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('.shared-wish-card__reserve-btn').trigger('click')
+    expect(readPendingReservation()).toEqual({ token: TOKEN, wishId: 21 })
+
+    await wrapper.find('.login-prompt-modal__cancel').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.login-prompt-modal__overlay').exists()).toBe(false)
+    expect(readPendingReservation()).toBeNull()
+  })
+
   it('auto-reserves the pending wish once the visitor returns authenticated (#14)', async () => {
     savePendingReservation({ token: TOKEN, wishId: 21 })
 
