@@ -116,7 +116,7 @@ describe('SharedListView', () => {
     expect(reserveBtn.exists()).toBe(true)
     await reserveBtn.trigger('click')
 
-    expect(reserveSpy).toHaveBeenCalledWith(21)
+    expect(reserveSpy).toHaveBeenCalledWith(TOKEN, 21)
   })
 
   it('never shows a reserve button to the list owner, and surfaces a reservation conflict error', async () => {

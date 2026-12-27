@@ -330,20 +330,25 @@ describe('useSharedListStore', () => {
     store.wishes = [sampleWish]
 
     const reservedWish = { ...sampleWish, reserved: true, reservedByMe: true }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ message: 'Réservation effectuée avec succès.', wish: reservedWish }),
-      })
-    )
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: 'Réservation effectuée avec succès.', wish: reservedWish }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
-    await store.reserveWish(sampleWish.id)
+    await store.reserveWish('share-abcdef0123456789abcdef0123456789', sampleWish.id)
 
     expect(store.wishes[0]).toEqual(reservedWish)
     expect(store.reserveError).toBeNull()
     expect(store.reservingWishId).toBeNull()
+    // Le jeton de partage doit être transmis au backend : lui seul prouve que ce visiteur
+    // a bien reçu cette liste précise, faute de quoi WishVoter::RESERVE laisserait n'importe
+    // quel utilisateur authentifié réserver un souhait en devinant son identifiant.
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/shared-lists/share-abcdef0123456789abcdef0123456789/wishes/21/reserve'),
+      expect.anything()
+    )
   })
 
   it('marks a wish as reserved by someone else on a 409 conflict, without crediting the viewer', async () => {
@@ -359,7 +364,7 @@ describe('useSharedListStore', () => {
       })
     )
 
-    await store.reserveWish(sampleWish.id)
+    await store.reserveWish('share-abcdef0123456789abcdef0123456789', sampleWish.id)
 
     expect(store.wishes[0]).toEqual({ ...sampleWish, reserved: true, reservedByMe: false })
     expect(store.reserveError).toBe("Ce cadeau vient tout juste d'être réservé par un autre proche.")
@@ -374,7 +379,7 @@ describe('useSharedListStore', () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
 
-    await store.reserveWish(sampleWish.id)
+    await store.reserveWish('share-abcdef0123456789abcdef0123456789', sampleWish.id)
 
     expect(fetchSpy).not.toHaveBeenCalled()
   })

@@ -9,10 +9,12 @@ use App\Entity\GiftList;
 use App\Entity\User;
 use App\Entity\Wish;
 use App\Exception\GiftListNotFoundException;
+use App\Exception\ShareLinkNotFoundException;
 use App\Exception\WishNotFoundException;
 use App\Security\Voter\ListVoter;
 use App\Security\Voter\WishVoter;
 use App\Service\GiftListService;
+use App\Service\ShareLinkService;
 use App\Service\TextSanitizer;
 use App\Service\WishService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -33,6 +35,7 @@ class WishController extends AbstractController
     public function __construct(
         private readonly WishService $wishService,
         private readonly GiftListService $giftListService,
+        private readonly ShareLinkService $shareLinkService,
         private readonly TextSanitizer $textSanitizer,
         private readonly SerializerInterface $serializer,
         private readonly NormalizerInterface $normalizer,
@@ -128,12 +131,26 @@ class WishController extends AbstractController
         ], Response::HTTP_OK);
     }
 
-    #[Route('/api/wishes/{id}/reserve', name: 'api_wishes_reserve', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function reserve(int $id): JsonResponse
+    #[Route('/api/shared-lists/{token}/wishes/{id}/reserve', name: 'api_wishes_reserve', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function reserve(string $token, int $id): JsonResponse
     {
+        // Le jeton de partage prouve que l'appelant s'est vu communiquer cette liste précise :
+        // sans cette vérification, WishVoter::RESERVE (qui ne contrôle que la non-propriété)
+        // laisserait n'importe quel utilisateur authentifié réserver n'importe quel souhait du
+        // système en devinant son identifiant séquentiel, liste jamais partagée avec lui comprise.
+        try {
+            $shareLink = $this->shareLinkService->findByTokenOrFail($token);
+        } catch (ShareLinkNotFoundException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        }
+
         $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::RESERVE);
         if ($wish instanceof JsonResponse) {
             return $wish;
+        }
+
+        if ($wish->getGiftList()?->getId() !== $shareLink->getList()?->getId()) {
+            return new JsonResponse(['message' => 'Souhait introuvable.'], Response::HTTP_NOT_FOUND);
         }
 
         /** @var User $user */

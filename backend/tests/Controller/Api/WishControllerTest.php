@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api;
 
 use App\Entity\GiftList;
+use App\Entity\ShareLink;
 use App\Entity\User;
 use App\Entity\Wish;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,7 +34,7 @@ class WishControllerTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
         $this->passwordHasher = $hasher;
 
-        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE wishes, lists, users RESTART IDENTITY CASCADE');
+        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE wishes, share_links, lists, users RESTART IDENTITY CASCADE');
     }
 
     private function createTestUser(string $email = 'arnaud@famylist.fr', string $firstName = 'Arnaud'): User
@@ -73,6 +74,18 @@ class WishControllerTest extends WebTestCase
         $this->entityManager->flush();
 
         return $wish;
+    }
+
+    private function createShareLink(GiftList $list, string $token = 'share-abcdef0123456789abcdef0123456789'): ShareLink
+    {
+        $shareLink = new ShareLink();
+        $shareLink->setToken($token);
+        $shareLink->setList($list);
+
+        $this->entityManager->persist($shareLink);
+        $this->entityManager->flush();
+
+        return $shareLink;
     }
 
     public function testCreateWishWithAllFieldsSucceeds(): void
@@ -356,7 +369,7 @@ class WishControllerTest extends WebTestCase
         $this->client->request('DELETE', '/api/wishes/1');
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
 
-        $this->client->request('POST', '/api/wishes/1/reserve');
+        $this->client->request('POST', '/api/shared-lists/share-xxx/wishes/1/reserve');
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
     }
 
@@ -366,9 +379,10 @@ class WishControllerTest extends WebTestCase
         $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
         $list = $this->createTestList($arnaud);
         $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
 
         $this->client->loginUser($bryan);
-        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+        $this->client->request('POST', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
@@ -388,9 +402,10 @@ class WishControllerTest extends WebTestCase
         $arnaud = $this->createTestUser();
         $list = $this->createTestList($arnaud);
         $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
 
         $this->client->loginUser($arnaud);
-        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+        $this->client->request('POST', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
 
         $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
 
@@ -406,13 +421,14 @@ class WishControllerTest extends WebTestCase
         $lysiane = $this->createTestUser('lysiane@famylist.fr', 'Lysiane');
         $list = $this->createTestList($arnaud);
         $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
 
         $wish->setReservedAt(new \DateTimeImmutable());
         $wish->setReservedBy($bryan);
         $this->entityManager->flush();
 
         $this->client->loginUser($lysiane);
-        $this->client->request('POST', '/api/wishes/'.$wish->getId().'/reserve');
+        $this->client->request('POST', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
 
         $this->assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
 
@@ -429,11 +445,54 @@ class WishControllerTest extends WebTestCase
     public function testReserveWishReturnsNotFoundForUnknownWish(): void
     {
         $arnaud = $this->createTestUser();
+        $list = $this->createTestList($arnaud);
+        $shareLink = $this->createShareLink($list);
         $this->client->loginUser($arnaud);
 
-        $this->client->request('POST', '/api/wishes/999999/reserve');
+        $this->client->request('POST', '/api/shared-lists/'.$shareLink->getToken().'/wishes/999999/reserve');
 
         $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testReserveWishReturnsNotFoundForUnknownShareToken(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+
+        $this->client->loginUser($bryan);
+        $this->client->request('POST', '/api/shared-lists/share-doesnotexist00000000000000000/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testReserveWishIsRejectedWhenTokenDoesNotBelongToTheWishsList(): void
+    {
+        // RG-RESERV : le jeton de partage utilisé doit correspondre à la liste du souhait visé,
+        // sinon un utilisateur authentifié pourrait réserver n'importe quel souhait du système en
+        // devinant son identifiant séquentiel, sans jamais avoir reçu le lien de cette liste.
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $lysiane = $this->createTestUser('lysiane@famylist.fr', 'Lysiane');
+
+        $arnaudsList = $this->createTestList($arnaud, 'Liste d\'Arnaud');
+        $arnaudsWish = $this->createTestWish($arnaudsList);
+
+        $bryansList = $this->createTestList($bryan, 'Liste de Bryan');
+        $bryansShareLink = $this->createShareLink($bryansList, 'share-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+        $this->client->loginUser($lysiane);
+        $this->client->request(
+            'POST',
+            '/api/shared-lists/'.$bryansShareLink->getToken().'/wishes/'.$arnaudsWish->getId().'/reserve'
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($arnaudsWish->getId());
+        $this->assertNull($persistedWish->getReservedAt());
     }
 
     public function testDeletingListCascadesToWishes(): void

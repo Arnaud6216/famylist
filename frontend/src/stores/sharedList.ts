@@ -105,7 +105,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
    * par quelqu'un d'autre), met localement le souhait à jour en "réservé" (badge neutre) sans
    * le marquer réservé par ce visiteur, pour refléter l'état réel sans recharger toute la page.
    */
-  async function reserveWish(wishId: number): Promise<void> {
+  async function reserveWish(token: string, wishId: number): Promise<void> {
     if (null !== reservingWishId.value) {
       return
     }
@@ -114,7 +114,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
     reserveError.value = null
 
     const result = await requestJson<{ wish: SharedWish }>(
-      `/api/wishes/${wishId}/reserve`,
+      `/api/shared-lists/${token}/wishes/${wishId}/reserve`,
       { method: 'POST' },
       'Impossible de réserver ce cadeau. Veuillez réessayer.'
     )

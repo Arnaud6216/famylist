@@ -136,7 +136,7 @@ async function handleLoadMore(): Promise<void> {
 }
 
 async function handleReserve(wishId: number): Promise<void> {
-  await sharedListStore.reserveWish(wishId)
+  await sharedListStore.reserveWish(token.value, wishId)
 }
 
 async function handleRetry(): Promise<void> {
