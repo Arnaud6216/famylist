@@ -74,8 +74,23 @@
         </div>
 
         <template v-else>
+          <p
+            v-if="sharedListStore.reserveError"
+            class="shared-list-page__load-more-error"
+            role="alert"
+          >
+            {{ sharedListStore.reserveError }}
+          </p>
+
           <div class="wishes-grid">
-            <SharedWishCard v-for="wish in sharedListStore.wishes" :key="wish.id" :wish="wish" />
+            <SharedWishCard
+              v-for="wish in sharedListStore.wishes"
+              :key="wish.id"
+              :wish="wish"
+              :can-reserve="canReserve"
+              :is-reserving="sharedListStore.reservingWishId === wish.id"
+              @reserve="handleReserve"
+            />
           </div>
 
           <p v-if="sharedListStore.error" class="shared-list-page__load-more-error" role="alert">
@@ -112,8 +127,16 @@ const sharedListStore = useSharedListStore()
 
 const token = computed(() => String(route.params.token))
 
+const canReserve = computed(
+  () => authStore.isAuthenticated && !sharedListStore.isOwner
+)
+
 async function handleLoadMore(): Promise<void> {
   await sharedListStore.loadMore(token.value)
+}
+
+async function handleReserve(wishId: number): Promise<void> {
+  await sharedListStore.reserveWish(token.value, wishId)
 }
 
 async function handleRetry(): Promise<void> {

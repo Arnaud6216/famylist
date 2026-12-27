@@ -6,12 +6,15 @@ namespace App\Controller\Api;
 
 use App\DTO\WishDTO;
 use App\Entity\GiftList;
+use App\Entity\User;
 use App\Entity\Wish;
 use App\Exception\GiftListNotFoundException;
+use App\Exception\ShareLinkNotFoundException;
 use App\Exception\WishNotFoundException;
 use App\Security\Voter\ListVoter;
 use App\Security\Voter\WishVoter;
 use App\Service\GiftListService;
+use App\Service\ShareLinkService;
 use App\Service\TextSanitizer;
 use App\Service\WishService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -32,6 +35,7 @@ class WishController extends AbstractController
     public function __construct(
         private readonly WishService $wishService,
         private readonly GiftListService $giftListService,
+        private readonly ShareLinkService $shareLinkService,
         private readonly TextSanitizer $textSanitizer,
         private readonly SerializerInterface $serializer,
         private readonly NormalizerInterface $normalizer,
@@ -124,6 +128,43 @@ class WishController extends AbstractController
 
         return new JsonResponse([
             'message' => 'Souhait supprimé avec succès.',
+        ], Response::HTTP_OK);
+    }
+
+    #[Route('/api/shared-lists/{token}/wishes/{id}/reserve', name: 'api_wishes_reserve', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function reserve(string $token, int $id): JsonResponse
+    {
+        // Le jeton de partage prouve que l'appelant s'est vu communiquer cette liste précise :
+        // sans cette vérification, WishVoter::RESERVE (qui ne contrôle que la non-propriété)
+        // laisserait n'importe quel utilisateur authentifié réserver n'importe quel souhait du
+        // système en devinant son identifiant séquentiel, liste jamais partagée avec lui comprise.
+        try {
+            $shareLink = $this->shareLinkService->findByTokenOrFail($token);
+        } catch (ShareLinkNotFoundException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        }
+
+        $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::RESERVE);
+        if ($wish instanceof JsonResponse) {
+            return $wish;
+        }
+
+        if ($wish->getGiftList()?->getId() !== $shareLink->getList()?->getId()) {
+            return new JsonResponse(['message' => 'Souhait introuvable.'], Response::HTTP_NOT_FOUND);
+        }
+
+        /** @var User $user */
+        $user = $this->getUser();
+
+        if (!$this->wishService->reserve($wish, $user)) {
+            return new JsonResponse([
+                'message' => 'Ce cadeau vient tout juste d\'être réservé par un autre proche.',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'message' => 'Réservation effectuée avec succès.',
+            'wish' => $this->normalizeReservedWish($wish),
         ], Response::HTTP_OK);
     }
 
@@ -223,6 +264,22 @@ class WishController extends AbstractController
     {
         /** @var list<array<string, mixed>> $normalized */
         $normalized = $this->normalizer->normalize($wishes, 'json', ['groups' => ['wish:read']]);
+
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeReservedWish(Wish $wish): array
+    {
+        /** @var array<string, mixed> $normalized */
+        $normalized = $this->normalizer->normalize($wish, 'json', ['groups' => ['shared_wish:read']]);
+        // Cette réponse n'est renvoyée qu'à l'appelant dont la réservation vient de réussir
+        // (WishVoter::RESERVE interdit déjà le propriétaire) : reservedByMe vaut donc toujours
+        // true ici, sans recalcul nécessaire.
+        $normalized['reserved'] = true;
+        $normalized['reservedByMe'] = true;
 
         return $normalized;
     }

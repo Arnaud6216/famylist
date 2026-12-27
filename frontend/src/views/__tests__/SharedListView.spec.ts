@@ -47,6 +47,7 @@ describe('SharedListView', () => {
           pictureUrl: null,
           createdAt: '2026-12-05T10:00:00Z',
           reserved: true,
+          reservedByMe: false,
         },
         {
           id: 22,
@@ -57,6 +58,7 @@ describe('SharedListView', () => {
           pictureUrl: null,
           createdAt: '2026-12-05T10:00:00Z',
           reserved: false,
+          reservedByMe: false,
         },
       ]
     })
@@ -71,6 +73,91 @@ describe('SharedListView', () => {
     // L'anonymat du réservant (RG-CONSULT-03) est garanti côté API ; ici on vérifie
     // simplement qu'aucune identité n'est jamais affichée sur la carte.
     expect(wrapper.findAll('.shared-wish-card__badge')).toHaveLength(1)
+  })
+
+  it('lets an authenticated non-owner visitor reserve an available wish', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 2,
+      email: 'lysiane@famylist.fr',
+      firstName: 'Lysiane',
+      lastName: 'Dupont',
+      roles: ['ROLE_USER'],
+    }
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: false,
+          reservedByMe: false,
+        },
+      ]
+    })
+    const reserveSpy = vi.spyOn(sharedListStore, 'reserveWish').mockResolvedValue()
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const reserveBtn = wrapper.find('.shared-wish-card__reserve-btn')
+    expect(reserveBtn.exists()).toBe(true)
+    await reserveBtn.trigger('click')
+
+    expect(reserveSpy).toHaveBeenCalledWith(TOKEN, 21)
+  })
+
+  it('never shows a reserve button to the list owner, and surfaces a reservation conflict error', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 1,
+      email: 'arnaud@famylist.fr',
+      firstName: 'Arnaud',
+      lastName: 'Guevaer',
+      roles: ['ROLE_USER'],
+    }
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = true
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: false,
+          reservedByMe: false,
+        },
+      ]
+      sharedListStore.reserveError = "Ce cadeau vient tout juste d'être réservé par un autre proche."
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.shared-wish-card__reserve-btn').exists()).toBe(false)
+    expect(wrapper.text()).toContain("Ce cadeau vient tout juste d'être réservé par un autre proche.")
   })
 
   it('shows a clear not-found state for an invalid token', async () => {
@@ -166,6 +253,7 @@ describe('SharedListView', () => {
           pictureUrl: null,
           createdAt: '2026-12-05T10:00:00Z',
           reserved: false,
+          reservedByMe: false,
         },
       ]
       sharedListStore.pagination = { page: 1, limit: 20, total: 25, totalPages: 2 }
