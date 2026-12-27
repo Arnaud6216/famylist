@@ -109,6 +109,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
+import { readPendingReservation } from '@/utils/pendingReservation'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -149,7 +150,10 @@ async function handleSubmit(): Promise<void> {
   const result = await authStore.login(email.value, password.value)
 
   if (result.success) {
-    await router.push('/')
+    // RG-CONSULT-05 (#14) : une réservation en attente ramène vers la liste partagée plutôt
+    // que vers le tableau de bord, pour la valider aussitôt l'authentification terminée.
+    const pending = readPendingReservation()
+    await router.push(pending ? `/shared/${pending.token}` : '/')
   } else {
     globalError.value = result.message || 'Identifiants invalides.'
   }
