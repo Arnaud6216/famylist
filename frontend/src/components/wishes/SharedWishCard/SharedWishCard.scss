@@ -38,9 +38,8 @@
 
   &__header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
+    flex-direction: column;
+    gap: 0.25rem;
   }
 
   &__title {
@@ -53,12 +52,8 @@
   }
 
   &__price {
-    flex-shrink: 0;
-    padding: 0.25rem 0.65rem;
-    border-radius: var(--radius-pill);
-    background: var(--color-bg-alt);
     color: var(--color-primary);
-    font-size: 0.85rem;
+    font-size: 0.95rem;
     font-weight: 700;
   }
 
@@ -77,12 +72,52 @@
     }
   }
 
-  &__reserve-btn {
+  &__comment {
+    font-size: 0.9rem;
+    color: var(--color-text-body);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem 1.35rem 1.25rem;
+    border-top: 1px solid var(--color-border-light);
+  }
+
+  &__link {
     align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text);
+    text-decoration: none;
+    transition: all var(--transition-fast);
+
+    &:hover {
+      background: var(--color-bg-alt);
+      border-color: var(--color-primary-light);
+      color: var(--color-primary);
+    }
+  }
+
+  &__reserve-btn {
+    width: 100%;
     min-height: 44px;
     padding: 0.5rem 1.15rem;
     border: none;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background: var(--color-primary);
     color: var(--color-surface);
     font-family: var(--font-body);
@@ -104,31 +139,10 @@
       opacity: 0.6;
       cursor: not-allowed;
     }
-  }
 
-  &__comment {
-    font-size: 0.9rem;
-    color: var(--color-text-body);
-    line-height: 1.5;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  &__link {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--color-primary-light);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-
-    &:hover {
-      color: var(--color-primary);
+    &--disabled {
+      background: var(--color-bg-alt);
+      color: var(--color-text-muted);
     }
   }
 }

@@ -4,12 +4,17 @@ import { createPinia, setActivePinia } from 'pinia'
 import SharedListView from '@/views/SharedList/SharedListView.vue'
 import { useSharedListStore } from '@/stores/sharedList'
 import { useAuthStore } from '@/stores/auth'
+import { savePendingReservation, readPendingReservation } from '@/utils/pendingReservation'
 
 const TOKEN = 'share-abcdef0123456789abcdef0123456789'
 
+const pushMock = vi.fn()
 vi.mock('vue-router', () => ({
   useRoute: () => ({
     params: { token: TOKEN },
+  }),
+  useRouter: () => ({
+    push: pushMock,
   }),
 }))
 
@@ -17,6 +22,8 @@ describe('SharedListView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+    pushMock.mockClear()
+    sessionStorage.clear()
   })
 
   function mountView() {
@@ -117,6 +124,88 @@ describe('SharedListView', () => {
     await reserveBtn.trigger('click')
 
     expect(reserveSpy).toHaveBeenCalledWith(TOKEN, 21)
+  })
+
+  it('opens the login prompt and stores the pending reservation for an anonymous visitor (#14)', async () => {
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: false,
+          reservedByMe: false,
+        },
+      ]
+    })
+    const reserveSpy = vi.spyOn(sharedListStore, 'reserveWish').mockResolvedValue()
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.login-prompt-modal__overlay').exists()).toBe(false)
+
+    const reserveBtn = wrapper.find('.shared-wish-card__reserve-btn')
+    expect(reserveBtn.exists()).toBe(true)
+    await reserveBtn.trigger('click')
+
+    expect(reserveSpy).not.toHaveBeenCalled()
+    expect(wrapper.find('.login-prompt-modal__overlay').exists()).toBe(true)
+    expect(readPendingReservation()).toEqual({ token: TOKEN, wishId: 21 })
+  })
+
+  it('auto-reserves the pending wish once the visitor returns authenticated (#14)', async () => {
+    savePendingReservation({ token: TOKEN, wishId: 21 })
+
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 2,
+      email: 'lysiane@famylist.fr',
+      firstName: 'Lysiane',
+      lastName: 'Dupont',
+      roles: ['ROLE_USER'],
+    }
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: false,
+          reservedByMe: false,
+        },
+      ]
+    })
+    const reserveSpy = vi.spyOn(sharedListStore, 'reserveWish').mockResolvedValue()
+
+    mountView()
+    await flushPromises()
+
+    expect(reserveSpy).toHaveBeenCalledWith(TOKEN, 21)
+    expect(readPendingReservation()).toBeNull()
   })
 
   it('never shows a reserve button to the list owner, and surfaces a reservation conflict error', async () => {
@@ -233,6 +322,42 @@ describe('SharedListView', () => {
 
     expect(wrapper.text()).toContain('Mon Profil')
     expect(wrapper.text()).not.toContain('Créer un compte')
+    expect(wrapper.text()).toContain('Se déconnecter')
+  })
+
+  it('logs the visitor out and redirects to the login page', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 1,
+      email: 'lysiane@famylist.fr',
+      firstName: 'Lysiane',
+      lastName: 'Dupont',
+      roles: ['ROLE_USER'],
+    }
+    const logoutSpy = vi.spyOn(authStore, 'logout').mockResolvedValue()
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.wishes = []
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const logoutBtn = wrapper
+      .findAll('.navbar__action-btn')
+      .find((btn) => btn.text().includes('Se déconnecter'))
+    expect(logoutBtn).toBeDefined()
+    await logoutBtn?.trigger('click')
+    await flushPromises()
+
+    expect(logoutSpy).toHaveBeenCalledTimes(1)
+    expect(pushMock).toHaveBeenCalledWith('/login')
   })
 
   it('triggers load-more when pagination has more pages', async () => {

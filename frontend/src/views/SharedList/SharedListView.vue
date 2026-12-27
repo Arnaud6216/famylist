@@ -15,6 +15,14 @@
           <router-link to="/profile" class="navbar__action-btn navbar__action-btn--secondary">
             Mon Profil
           </router-link>
+          <button
+            type="button"
+            class="navbar__action-btn navbar__action-btn--secondary"
+            :disabled="isLoggingOut"
+            @click="handleLogout"
+          >
+            Se déconnecter
+          </button>
         </template>
         <template v-else>
           <router-link to="/login" class="navbar__action-btn navbar__action-btn--secondary">
@@ -87,7 +95,7 @@
               v-for="wish in sharedListStore.wishes"
               :key="wish.id"
               :wish="wish"
-              :can-reserve="canReserve"
+              :is-owner="sharedListStore.isOwner"
               :is-reserving="sharedListStore.reservingWishId === wish.id"
               @reserve="handleReserve"
             />
@@ -111,31 +119,54 @@
         </template>
       </section>
     </main>
+
+    <ReservationLoginPromptModal
+      :is-open="isLoginPromptOpen"
+      @close="isLoginPromptOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSharedListStore } from '@/stores/sharedList'
+import { useLogout } from '@/composables/useLogout'
 import SharedWishCard from '@/components/wishes/SharedWishCard/SharedWishCard.vue'
+import ReservationLoginPromptModal from '@/components/wishes/ReservationLoginPromptModal/ReservationLoginPromptModal.vue'
+import {
+  savePendingReservation,
+  readPendingReservation,
+  clearPendingReservation,
+} from '@/utils/pendingReservation'
 
 const route = useRoute()
 const authStore = useAuthStore()
 const sharedListStore = useSharedListStore()
+const { isLoggingOut, logout } = useLogout()
 
 const token = computed(() => String(route.params.token))
-
-const canReserve = computed(
-  () => authStore.isAuthenticated && !sharedListStore.isOwner
-)
+const isLoginPromptOpen = ref<boolean>(false)
 
 async function handleLoadMore(): Promise<void> {
   await sharedListStore.loadMore(token.value)
 }
 
+async function handleLogout(): Promise<void> {
+  await logout()
+}
+
 async function handleReserve(wishId: number): Promise<void> {
+  if (!authStore.isAuthenticated) {
+    // RG-CONSULT-05 : la connexion/inscription est obligatoire pour réserver (#14). Le souhait
+    // ciblé est mémorisé pour que ReservationLoginPromptModal mène vers /login ou /register,
+    // et que le retour sur cette page (après authentification) valide la réservation en attente.
+    savePendingReservation({ token: token.value, wishId })
+    isLoginPromptOpen.value = true
+    return
+  }
+
   await sharedListStore.reserveWish(token.value, wishId)
 }
 
@@ -145,9 +176,18 @@ async function handleRetry(): Promise<void> {
 
 watch(
   token,
-  (currentToken) => {
+  async (currentToken) => {
     sharedListStore.reset()
-    void sharedListStore.fetchByToken(currentToken)
+    await sharedListStore.fetchByToken(currentToken)
+
+    // Retour d'authentification avec une réservation en attente pour CETTE liste précise :
+    // on attend la fin du chargement ci-dessus pour éviter qu'une réponse de fetchByToken,
+    // plus lente que la réservation, n'écrase ensuite l'état fraîchement réservé.
+    const pending = readPendingReservation()
+    if (pending && pending.token === currentToken && authStore.isAuthenticated) {
+      clearPendingReservation()
+      await sharedListStore.reserveWish(currentToken, pending.wishId)
+    }
   },
   { immediate: true }
 )

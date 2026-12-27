@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import RegisterView from '../Register/RegisterView.vue'
 import { useAuthStore } from '@/stores/auth'
+import { savePendingReservation } from '@/utils/pendingReservation'
 
 const pushMock = vi.fn()
 vi.mock('vue-router', async () => {
@@ -20,6 +21,7 @@ describe('RegisterView', () => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
     pushMock.mockClear()
+    sessionStorage.clear()
   })
 
   const createWrapper = () => {
@@ -140,6 +142,35 @@ describe('RegisterView', () => {
     // Vérifie l'authentification automatique immédiate et la redirection vers l'accueil
     expect(loginSpy).toHaveBeenCalledWith('arnaud@famylist.fr', 'Password123!')
     expect(pushMock).toHaveBeenCalledWith('/')
+  })
+
+  it('redirects to the pending shared list instead of the dashboard on success (#14)', async () => {
+    savePendingReservation({ token: 'share-abcdef0123456789abcdef0123456789', wishId: 21 })
+
+    const authStore = useAuthStore()
+    vi.spyOn(authStore, 'login').mockResolvedValue({
+      success: true,
+      message: 'Connexion réussie.',
+    })
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 201,
+      ok: true,
+      json: async () => ({ message: 'Inscription réussie.' }),
+    })
+    globalThis.fetch = fetchMock
+
+    const wrapper = createWrapper()
+
+    await wrapper.find('#firstName').setValue('Lysiane')
+    await wrapper.find('#lastName').setValue('Dupont')
+    await wrapper.find('#email').setValue('lysiane@famylist.fr')
+    await wrapper.find('#password').setValue('Password123!')
+
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(pushMock).toHaveBeenCalledWith('/shared/share-abcdef0123456789abcdef0123456789')
   })
 
   it('redirects to /login when auto-login fails after HTTP 201 registration', async () => {
