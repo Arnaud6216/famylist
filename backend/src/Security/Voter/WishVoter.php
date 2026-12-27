@@ -16,10 +16,11 @@ class WishVoter extends Voter
 {
     public const EDIT = 'WISH_EDIT';
     public const DELETE = 'WISH_DELETE';
+    public const RESERVE = 'WISH_RESERVE';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return in_array($attribute, [self::EDIT, self::DELETE], true)
+        return in_array($attribute, [self::EDIT, self::DELETE, self::RESERVE], true)
             && $subject instanceof Wish;
     }
 
@@ -33,6 +34,12 @@ class WishVoter extends Voter
 
         /** @var Wish $wish */
         $wish = $subject;
+
+        // RG-RESERV-04 : un propriétaire ne peut jamais réserver un souhait de sa propre liste
+        // (interdiction d'auto-réservation), contrairement à EDIT/DELETE qui lui sont réservés.
+        if (self::RESERVE === $attribute) {
+            return !$wish->isOwnedBy($user);
+        }
 
         return $wish->isOwnedBy($user);
     }

@@ -13,6 +13,7 @@ export interface SharedWish {
   pictureUrl: string | null
   createdAt: string
   reserved: boolean
+  reservedByMe: boolean
 }
 
 export interface SharedListPagination {

@@ -49,4 +49,28 @@ class WishRepository extends ServiceEntityRepository
     {
         return $this->count(['giftList' => $giftList]);
     }
+
+    /**
+     * Réserve un souhait de façon atomique si et seulement s'il n'est pas déjà réservé
+     * (RG-RESERV-02/03). L'UPDATE bulk DQL opère directement en base, hors du suivi des
+     * modifications de l'EntityManager : deux requêtes concurrentes sur le même souhait ne
+     * peuvent jamais toutes les deux réussir, la clause WHERE condition l'atomicité.
+     *
+     * @return bool true si ce souhait vient d'être réservé par $reserverId, false s'il
+     *              l'était déjà (par cet utilisateur ou un autre) avant l'appel
+     */
+    public function reserveIfAvailable(int $wishId, int $reserverId): bool
+    {
+        $affectedRows = $this->getEntityManager()->createQuery(
+            'UPDATE App\Entity\Wish w
+             SET w.reservedBy = :reserverId, w.reservedAt = :now
+             WHERE w.id = :wishId AND w.reservedBy IS NULL'
+        )
+            ->setParameter('reserverId', $reserverId)
+            ->setParameter('now', new \DateTimeImmutable())
+            ->setParameter('wishId', $wishId)
+            ->execute();
+
+        return $affectedRows > 0;
+    }
 }

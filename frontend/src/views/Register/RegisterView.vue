@@ -175,6 +175,7 @@ import { useAuthStore } from '@/stores/auth'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
 import PasswordCriteria from '@/components/auth/PasswordCriteria/PasswordCriteria.vue'
 import { isPasswordStrong } from '@/utils/password'
+import { readPendingReservation } from '@/utils/pendingReservation'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -264,7 +265,10 @@ async function handleSubmit(): Promise<void> {
       // Authentification automatique immédiate pour ouvrir la session sécurisée
       const loginResult = await authStore.login(form.email, form.password)
       if (loginResult.success) {
-        await router.push('/')
+        // RG-CONSULT-05 (#14) : une réservation en attente ramène vers la liste partagée plutôt
+        // que vers le tableau de bord, pour la valider aussitôt l'inscription terminée.
+        const pending = readPendingReservation()
+        await router.push(pending ? `/shared/${pending.token}` : '/')
       } else {
         await router.push('/login')
       }

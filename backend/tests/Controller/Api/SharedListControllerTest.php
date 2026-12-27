@@ -111,9 +111,16 @@ class SharedListControllerTest extends WebTestCase
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
         $content = (string) $response->getContent();
-        /** @var array{list: array{title: string}, wishes: list<array{title: string, reserved: bool}>} $data */
+        /**
+         * @var array{
+         *     isOwner: bool,
+         *     list: array{title: string},
+         *     wishes: list<array{title: string, reserved: bool, reservedByMe: bool}>
+         * } $data
+         */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
+        $this->assertFalse($data['isOwner']);
         $this->assertSame('Noël 2026', $data['list']['title']);
         $this->assertCount(2, $data['wishes']);
 
@@ -121,11 +128,16 @@ class SharedListControllerTest extends WebTestCase
         $availableWish = current(array_filter($data['wishes'], static fn (array $w) => 'Écharpe en laine' === $w['title']));
 
         $this->assertTrue($reservedWish['reserved']);
+        $this->assertFalse($reservedWish['reservedByMe']);
         $this->assertFalse($availableWish['reserved']);
+        $this->assertFalse($availableWish['reservedByMe']);
 
-        // Anonymat strict (RG-CONSULT-03) : aucune trace de qui/quand a réservé.
+        // Anonymat strict (RG-CONSULT-03) : aucune trace de qui/quand a réservé. La clé JSON
+        // "reservedBy" (identité du réservant) reste absente ; seule "reservedByMe" (RG-RESERV-06,
+        // booléen scopé au visiteur courant, ici false puisqu'il s'agit d'un visiteur anonyme/tiers
+        // et non de Bryan) est exposée, d'où la recherche de la clé exacte entre guillemets.
         $this->assertStringNotContainsString('reservedAt', $content);
-        $this->assertStringNotContainsString('reservedBy', $content);
+        $this->assertStringNotContainsString('"reservedBy"', $content);
         $this->assertStringNotContainsString('bryan@famylist.fr', $content);
     }
 
@@ -143,10 +155,12 @@ class SharedListControllerTest extends WebTestCase
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
-        /** @var array{wishes: list<array{reserved: bool}>} $data */
+        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
+        $this->assertTrue($data['isOwner']);
         $this->assertFalse($data['wishes'][0]['reserved']);
+        $this->assertFalse($data['wishes'][0]['reservedByMe']);
     }
 
     public function testAuthenticatedThirdPartySeesNeutralBadgeWithoutIdentity(): void
@@ -165,11 +179,36 @@ class SharedListControllerTest extends WebTestCase
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
         $content = (string) $response->getContent();
-        /** @var array{wishes: list<array{reserved: bool}>} $data */
+        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
+        $this->assertFalse($data['isOwner']);
         $this->assertTrue($data['wishes'][0]['reserved']);
+        // Lysiane consulte la réservation de Bryan : badge neutre, jamais "réservé par elle".
+        $this->assertFalse($data['wishes'][0]['reservedByMe']);
         $this->assertStringNotContainsString('bryan@famylist.fr', $content);
+    }
+
+    public function testReserverSeesReservedByMeOnRevisit(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $shareLink = $this->createShareLink($list);
+        $this->createTestWish($list, 'Livre SF', $bryan);
+
+        $this->client->loginUser($bryan);
+        $this->client->request('GET', '/api/shared-lists/'.$shareLink->getToken());
+
+        $response = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+
+        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
+        $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertFalse($data['isOwner']);
+        $this->assertTrue($data['wishes'][0]['reserved']);
+        $this->assertTrue($data['wishes'][0]['reservedByMe']);
     }
 
     public function testUnknownTokenReturns404(): void

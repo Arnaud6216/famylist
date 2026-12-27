@@ -11,6 +11,17 @@
     </div>
 
     <div class="shared-wish-card__body">
+      <span
+        v-if="wish.reservedByMe"
+        class="shared-wish-card__badge shared-wish-card__badge--mine"
+        role="status"
+      >
+        Réservé par vous
+      </span>
+      <span v-else-if="wish.reserved" class="shared-wish-card__badge" role="status">
+        Réservé
+      </span>
+
       <header class="shared-wish-card__header">
         <h2 class="shared-wish-card__title">{{ wish.title }}</h2>
         <span v-if="formattedPrice" class="shared-wish-card__price">
@@ -18,14 +29,15 @@
         </span>
       </header>
 
-      <span v-if="wish.reserved" class="shared-wish-card__badge" role="status">
-        Réservé
-      </span>
-
       <p v-if="wish.comment" class="shared-wish-card__comment">
         {{ wish.comment }}
       </p>
+    </div>
 
+    <footer
+      v-if="wish.websiteUrl || (!isOwner && !(wish.reserved && wish.reservedByMe))"
+      class="shared-wish-card__actions"
+    >
       <a
         v-if="wish.websiteUrl"
         :href="wish.websiteUrl"
@@ -33,9 +45,28 @@
         rel="noopener noreferrer"
         class="shared-wish-card__link"
       >
-        Voir sur le site marchand ↗
+        Voir l'article ↗
       </a>
-    </div>
+
+      <button
+        v-if="!isOwner && !wish.reserved"
+        type="button"
+        class="shared-wish-card__reserve-btn"
+        :disabled="isReserving"
+        :aria-busy="isReserving"
+        @click="$emit('reserve', wish.id)"
+      >
+        {{ isReserving ? 'Réservation...' : 'Réserver ce cadeau' }}
+      </button>
+      <button
+        v-else-if="!isOwner && wish.reserved && !wish.reservedByMe"
+        type="button"
+        class="shared-wish-card__reserve-btn shared-wish-card__reserve-btn--disabled"
+        disabled
+      >
+        Déjà réservé
+      </button>
+    </footer>
   </article>
 </template>
 
@@ -45,6 +76,12 @@ import type { SharedWish } from '@/types/sharedList'
 
 const props = defineProps<{
   wish: SharedWish
+  isOwner: boolean
+  isReserving: boolean
+}>()
+
+defineEmits<{
+  reserve: [wishId: number]
 }>()
 
 const imageLoadFailed = ref<boolean>(false)

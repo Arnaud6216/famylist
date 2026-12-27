@@ -86,12 +86,14 @@ class ShareLinkService
      * RG-CONSULT-02 : si le visiteur authentifié est le propriétaire de la liste, aucun souhait
      * n'est jamais marqué réservé, même via son propre lien public (préservation de la surprise).
      * RG-CONSULT-03/04 : pour les tiers, seul un booléen neutre est calculé ici — jamais la date
-     * de réservation ni l'identité du réservant, qui restent exclues des groupes de sérialisation
-     * publics et ne quittent donc jamais ce service.
+     * de réservation, qui reste exclue des groupes de sérialisation publics et ne quitte donc
+     * jamais ce service. reservedByMe (RG-RESERV-06) expose uniquement au visiteur lui-même
+     * s'il est l'auteur de SA PROPRE réservation — jamais l'identité du réservant à un tiers.
      *
      * @return array{
      *     giftList: GiftList,
-     *     wishes: list<array{wish: Wish, reserved: bool}>,
+     *     isOwner: bool,
+     *     wishes: list<array{wish: Wish, reserved: bool, reservedByMe: bool}>,
      *     pagination: array{page: int, limit: int, total: int, totalPages: int}
      * }
      *
@@ -122,12 +124,15 @@ class ShareLinkService
             static fn (Wish $wish): array => [
                 'wish' => $wish,
                 'reserved' => !$isOwner && null !== $wish->getReservedAt(),
+                'reservedByMe' => !$isOwner && null !== $viewer
+                    && $wish->getReservedBy()?->getId() === $viewer->getId(),
             ],
             $wishes
         );
 
         return [
             'giftList' => $giftList,
+            'isOwner' => $isOwner,
             'wishes' => $wishesWithReservationState,
             'pagination' => [
                 'page' => $page,
