@@ -37,6 +37,14 @@ class WishVoterTest extends TestCase
         return $wish;
     }
 
+    private function createWishReservedBy(User $owner, User $reserver): Wish
+    {
+        $wish = $this->createWishOwnedBy($owner);
+        $wish->setReservedBy($reserver);
+
+        return $wish;
+    }
+
     private function tokenFor(?User $user): TokenInterface
     {
         $token = $this->createStub(TokenInterface::class);
@@ -80,5 +88,52 @@ class WishVoterTest extends TestCase
 
         $this->assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $wish, [WishVoter::RESERVE]));
         $this->assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $wish, [WishVoter::EDIT]));
+    }
+
+    public function testReserverCanCancelTheirOwnReservation(): void
+    {
+        $owner = $this->createUser();
+        $reserver = $this->createUser();
+        $wish = $this->createWishReservedBy($owner, $reserver);
+        $voter = new WishVoter();
+        $token = $this->tokenFor($reserver);
+
+        $this->assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($token, $wish, [WishVoter::CANCEL_RESERVATION]));
+    }
+
+    public function testThirdPartyCannotCancelSomeoneElsesReservation(): void
+    {
+        $owner = $this->createUser();
+        $reserver = $this->createUser();
+        $thirdParty = $this->createUser();
+        $wish = $this->createWishReservedBy($owner, $reserver);
+        $voter = new WishVoter();
+        $token = $this->tokenFor($thirdParty);
+
+        $this->assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $wish, [WishVoter::CANCEL_RESERVATION]));
+    }
+
+    public function testListOwnerCannotCancelAReservationTheyDoNotHold(): void
+    {
+        // RG-CANCEL-01 : l'annulation est réservée au réservant en personne, même le
+        // propriétaire de la liste en est exclu.
+        $owner = $this->createUser();
+        $reserver = $this->createUser();
+        $wish = $this->createWishReservedBy($owner, $reserver);
+        $voter = new WishVoter();
+        $token = $this->tokenFor($owner);
+
+        $this->assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $wish, [WishVoter::CANCEL_RESERVATION]));
+    }
+
+    public function testCancelIsDeniedWhenTheWishIsNotReserved(): void
+    {
+        $owner = $this->createUser();
+        $visitor = $this->createUser();
+        $wish = $this->createWishOwnedBy($owner);
+        $voter = new WishVoter();
+        $token = $this->tokenFor($visitor);
+
+        $this->assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $wish, [WishVoter::CANCEL_RESERVATION]));
     }
 }

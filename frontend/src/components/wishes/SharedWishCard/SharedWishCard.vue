@@ -34,10 +34,7 @@
       </p>
     </div>
 
-    <footer
-      v-if="wish.websiteUrl || (!isOwner && !(wish.reserved && wish.reservedByMe))"
-      class="shared-wish-card__actions"
-    >
+    <footer v-if="wish.websiteUrl || !isOwner" class="shared-wish-card__actions">
       <a
         v-if="wish.websiteUrl"
         :href="wish.websiteUrl"
@@ -59,7 +56,17 @@
         {{ isReserving ? 'Réservation...' : 'Réserver ce cadeau' }}
       </button>
       <button
-        v-else-if="!isOwner && wish.reserved && !wish.reservedByMe"
+        v-else-if="!isOwner && wish.reserved && wish.reservedByMe"
+        type="button"
+        class="shared-wish-card__reserve-btn shared-wish-card__reserve-btn--cancel"
+        :disabled="isCancelling"
+        :aria-busy="isCancelling"
+        @click="$emit('cancel-reservation', wish.id)"
+      >
+        {{ isCancelling ? 'Annulation...' : 'Annuler ma réservation' }}
+      </button>
+      <button
+        v-else-if="!isOwner && wish.reserved"
         type="button"
         class="shared-wish-card__reserve-btn shared-wish-card__reserve-btn--disabled"
         disabled
@@ -78,10 +85,12 @@ const props = defineProps<{
   wish: SharedWish
   isOwner: boolean
   isReserving: boolean
+  isCancelling: boolean
 }>()
 
 defineEmits<{
   reserve: [wishId: number]
+  'cancel-reservation': [wishId: number]
 }>()
 
 const imageLoadFailed = ref<boolean>(false)

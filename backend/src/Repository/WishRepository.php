@@ -73,4 +73,26 @@ class WishRepository extends ServiceEntityRepository
 
         return $affectedRows > 0;
     }
+
+    /**
+     * Annule la réservation d'un souhait de façon atomique, si et seulement si elle appartient
+     * encore à $userId (RG-CANCEL-01/02). Même principe que reserveIfAvailable() : la clause
+     * WHERE garantit qu'un tiers ne peut jamais annuler la réservation d'un autre par une course.
+     *
+     * @return bool true si la réservation de $userId vient d'être annulée, false si ce souhait
+     *              n'était plus réservé par lui entre-temps
+     */
+    public function cancelReservationIfReservedBy(int $wishId, int $userId): bool
+    {
+        $affectedRows = $this->getEntityManager()->createQuery(
+            'UPDATE App\Entity\Wish w
+             SET w.reservedBy = NULL, w.reservedAt = NULL
+             WHERE w.id = :wishId AND w.reservedBy = :userId'
+        )
+            ->setParameter('userId', $userId)
+            ->setParameter('wishId', $wishId)
+            ->execute();
+
+        return $affectedRows > 0;
+    }
 }
