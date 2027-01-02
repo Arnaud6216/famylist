@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Entity\Wish;
 use App\Exception\ShareLinkCreationException;
 use App\Exception\ShareLinkNotFoundException;
+use App\Repository\FollowedListRepository;
 use App\Repository\ShareLinkRepository;
 use App\Repository\WishRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -20,6 +21,7 @@ class ShareLinkService
     public function __construct(
         private readonly ShareLinkRepository $shareLinkRepository,
         private readonly WishRepository $wishRepository,
+        private readonly FollowedListRepository $followedListRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ShareTokenGenerator $shareTokenGenerator,
     ) {
@@ -93,6 +95,7 @@ class ShareLinkService
      * @return array{
      *     giftList: GiftList,
      *     isOwner: bool,
+     *     isFollowing: bool,
      *     wishes: list<array{wish: Wish, reserved: bool, reservedByMe: bool}>,
      *     pagination: array{page: int, limit: int, total: int, totalPages: int}
      * }
@@ -108,6 +111,10 @@ class ShareLinkService
         }
 
         $isOwner = null !== $viewer && $giftList->getUser()?->getId() === $viewer->getId();
+        // RG-FOLLOW : un propriétaire ne peut jamais suivre sa propre liste (#16), inutile de
+        // vérifier en base dans ce cas — jamais d'entrée FollowedList possible pour lui ici.
+        $isFollowing = !$isOwner && null !== $viewer
+            && null !== $this->followedListRepository->findOneByUserAndList($viewer, $giftList);
 
         // Re-borne défensivement page/limit (division par zéro, fetch non borné) : le
         // contrôleur le fait déjà, mais cette méthode publique ne doit pas dépendre de cet
@@ -133,6 +140,7 @@ class ShareLinkService
         return [
             'giftList' => $giftList,
             'isOwner' => $isOwner,
+            'isFollowing' => $isFollowing,
             'wishes' => $wishesWithReservationState,
             'pagination' => [
                 'page' => $page,

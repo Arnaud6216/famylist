@@ -34,7 +34,7 @@ class SharedListControllerTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
         $this->passwordHasher = $hasher;
 
-        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE wishes, share_links, lists, users RESTART IDENTITY CASCADE');
+        $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE wishes, share_links, followed_lists, lists, users RESTART IDENTITY CASCADE');
     }
 
     private function createTestUser(string $email = 'arnaud@famylist.fr', string $firstName = 'Arnaud'): User
@@ -114,6 +114,7 @@ class SharedListControllerTest extends WebTestCase
         /**
          * @var array{
          *     isOwner: bool,
+         *     isFollowing: bool,
          *     list: array{title: string},
          *     wishes: list<array{title: string, reserved: bool, reservedByMe: bool}>
          * } $data
@@ -121,6 +122,7 @@ class SharedListControllerTest extends WebTestCase
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertFalse($data['isOwner']);
+        $this->assertFalse($data['isFollowing']);
         $this->assertSame('Noël 2026', $data['list']['title']);
         $this->assertCount(2, $data['wishes']);
 
@@ -155,10 +157,11 @@ class SharedListControllerTest extends WebTestCase
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
-        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
+        /** @var array{isOwner: bool, isFollowing: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertTrue($data['isOwner']);
+        $this->assertFalse($data['isFollowing']);
         $this->assertFalse($data['wishes'][0]['reserved']);
         $this->assertFalse($data['wishes'][0]['reservedByMe']);
     }
@@ -179,10 +182,11 @@ class SharedListControllerTest extends WebTestCase
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
         $content = (string) $response->getContent();
-        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
+        /** @var array{isOwner: bool, isFollowing: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
         $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertFalse($data['isOwner']);
+        $this->assertFalse($data['isFollowing']);
         $this->assertTrue($data['wishes'][0]['reserved']);
         // Lysiane consulte la réservation de Bryan : badge neutre, jamais "réservé par elle".
         $this->assertFalse($data['wishes'][0]['reservedByMe']);
@@ -203,12 +207,32 @@ class SharedListControllerTest extends WebTestCase
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
 
-        /** @var array{isOwner: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
+        /** @var array{isOwner: bool, isFollowing: bool, wishes: list<array{reserved: bool, reservedByMe: bool}>} $data */
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertFalse($data['isOwner']);
+        // Réserver un souhait ne fait pas suivre la liste : ce sont deux actions distinctes (#16).
+        $this->assertFalse($data['isFollowing']);
         $this->assertTrue($data['wishes'][0]['reserved']);
         $this->assertTrue($data['wishes'][0]['reservedByMe']);
+    }
+
+    public function testFollowerSeesIsFollowingTrueOnRevisit(): void
+    {
+        $arnaud = $this->createTestUser();
+        $lysiane = $this->createTestUser('lysiane@famylist.fr', 'Lysiane');
+        $list = $this->createTestList($arnaud);
+        $shareLink = $this->createShareLink($list);
+
+        $this->client->loginUser($lysiane);
+        $this->client->request('POST', '/api/followed-lists/'.$shareLink->getToken());
+        $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('GET', '/api/shared-lists/'.$shareLink->getToken());
+
+        /** @var array{isFollowing: bool} $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($data['isFollowing']);
     }
 
     public function testUnknownTokenReturns404(): void

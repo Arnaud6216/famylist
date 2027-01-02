@@ -72,7 +72,21 @@
               {{ sharedListStore.list.description }}
             </p>
           </div>
+          <button
+            v-if="authStore.isAuthenticated && !sharedListStore.isOwner"
+            type="button"
+            class="wishes-section__follow-btn"
+            :class="{ 'wishes-section__follow-btn--following': sharedListStore.isFollowing }"
+            :disabled="isTogglingFollow"
+            @click="handleToggleFollow"
+          >
+            {{ followButtonLabel }}
+          </button>
         </header>
+
+        <p v-if="followError" class="shared-list-page__load-more-error" role="alert">
+          {{ followError }}
+        </p>
 
         <div
           v-if="sharedListStore.wishes.length === 0"
@@ -143,6 +157,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSharedListStore } from '@/stores/sharedList'
+import { useFollowedListsStore } from '@/stores/followedLists'
 import { useLogout } from '@/composables/useLogout'
 import SharedWishCard from '@/components/wishes/SharedWishCard/SharedWishCard.vue'
 import ReservationLoginPromptModal from '@/components/wishes/ReservationLoginPromptModal/ReservationLoginPromptModal.vue'
@@ -157,11 +172,22 @@ import type { SharedWish } from '@/types/sharedList'
 const route = useRoute()
 const authStore = useAuthStore()
 const sharedListStore = useSharedListStore()
+const followedListsStore = useFollowedListsStore()
 const { isLoggingOut, logout } = useLogout()
 
 const token = computed(() => String(route.params.token))
 const isLoginPromptOpen = ref<boolean>(false)
 const wishPendingCancel = ref<SharedWish | null>(null)
+const isTogglingFollow = ref<boolean>(false)
+const followError = ref<string | null>(null)
+
+const followButtonLabel = computed(() => {
+  if (isTogglingFollow.value) {
+    return sharedListStore.isFollowing ? 'Désabonnement...' : 'Abonnement...'
+  }
+
+  return sharedListStore.isFollowing ? 'Ne plus suivre' : 'Suivre cette liste'
+})
 
 async function handleLoadMore(): Promise<void> {
   await sharedListStore.loadMore(token.value)
@@ -207,6 +233,23 @@ async function handleConfirmCancel(): Promise<void> {
   if (!sharedListStore.cancelError) {
     closeCancelModal()
   }
+}
+
+async function handleToggleFollow(): Promise<void> {
+  isTogglingFollow.value = true
+  followError.value = null
+
+  const result = sharedListStore.isFollowing
+    ? await followedListsStore.unfollowList(token.value)
+    : await followedListsStore.followList(token.value)
+
+  if (result.success) {
+    sharedListStore.isFollowing = !sharedListStore.isFollowing
+  } else {
+    followError.value = result.message || 'Une erreur est survenue. Veuillez réessayer.'
+  }
+
+  isTogglingFollow.value = false
 }
 
 async function handleRetry(): Promise<void> {

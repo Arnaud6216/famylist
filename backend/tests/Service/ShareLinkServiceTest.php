@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Entity\FollowedList;
 use App\Entity\GiftList;
 use App\Entity\ShareLink;
 use App\Entity\User;
 use App\Entity\Wish;
+use App\Repository\FollowedListRepository;
 use App\Repository\ShareLinkRepository;
 use App\Repository\WishRepository;
 use App\Service\ShareLinkService;
@@ -33,7 +35,13 @@ class ShareLinkServiceTest extends TestCase
         $entityManager->expects($this->never())->method('persist');
         $entityManager->expects($this->never())->method('flush');
 
-        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService(
+            $repository,
+            $this->createStub(WishRepository::class),
+            $this->createStub(FollowedListRepository::class),
+            $entityManager,
+            new ShareTokenGenerator()
+        );
 
         $this->assertSame($existingLink, $service->getOrCreateForList($giftList));
     }
@@ -54,7 +62,13 @@ class ShareLinkServiceTest extends TestCase
             ->with($this->isInstanceOf(ShareLink::class));
         $entityManager->expects($this->once())->method('flush');
 
-        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService(
+            $repository,
+            $this->createStub(WishRepository::class),
+            $this->createStub(FollowedListRepository::class),
+            $entityManager,
+            new ShareTokenGenerator()
+        );
 
         $result = $service->getOrCreateForList($giftList);
 
@@ -85,7 +99,13 @@ class ShareLinkServiceTest extends TestCase
             ->method('flush')
             ->willThrowException($this->createStub(UniqueConstraintViolationException::class));
 
-        $service = new ShareLinkService($repository, $this->createStub(WishRepository::class), $entityManager, new ShareTokenGenerator());
+        $service = new ShareLinkService(
+            $repository,
+            $this->createStub(WishRepository::class),
+            $this->createStub(FollowedListRepository::class),
+            $entityManager,
+            new ShareTokenGenerator()
+        );
 
         $this->assertSame($concurrentLink, $service->getOrCreateForList($giftList));
     }
@@ -111,9 +131,13 @@ class ShareLinkServiceTest extends TestCase
         $wishRepository->method('countByList')->willReturn(1);
         $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
 
+        $followedListRepository = $this->createStub(FollowedListRepository::class);
+        $followedListRepository->method('findOneByUserAndList')->willReturn(null);
+
         $service = new ShareLinkService(
             $shareLinkRepository,
             $wishRepository,
+            $followedListRepository,
             $this->createStub(EntityManagerInterface::class),
             new ShareTokenGenerator()
         );
@@ -121,6 +145,7 @@ class ShareLinkServiceTest extends TestCase
         $view = $service->getPublicView('share-xxx', $owner, 1, 20);
 
         $this->assertTrue($view['isOwner']);
+        $this->assertFalse($view['isFollowing']);
         $this->assertFalse($view['wishes'][0]['reserved']);
         $this->assertFalse($view['wishes'][0]['reservedByMe']);
     }
@@ -148,9 +173,13 @@ class ShareLinkServiceTest extends TestCase
         $wishRepository->method('countByList')->willReturn(1);
         $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
 
+        $followedListRepository = $this->createStub(FollowedListRepository::class);
+        $followedListRepository->method('findOneByUserAndList')->willReturn(null);
+
         $service = new ShareLinkService(
             $shareLinkRepository,
             $wishRepository,
+            $followedListRepository,
             $this->createStub(EntityManagerInterface::class),
             new ShareTokenGenerator()
         );
@@ -159,11 +188,53 @@ class ShareLinkServiceTest extends TestCase
         $anonymousView = $service->getPublicView('share-xxx', null, 1, 20);
 
         $this->assertFalse($visitorView['isOwner']);
+        $this->assertFalse($visitorView['isFollowing']);
         $this->assertTrue($visitorView['wishes'][0]['reserved']);
         $this->assertFalse($visitorView['wishes'][0]['reservedByMe']);
         $this->assertFalse($anonymousView['isOwner']);
+        $this->assertFalse($anonymousView['isFollowing']);
         $this->assertTrue($anonymousView['wishes'][0]['reserved']);
         $this->assertFalse($anonymousView['wishes'][0]['reservedByMe']);
+    }
+
+    public function testGetPublicViewMarksIsFollowingForAFollowerButNeverForTheOwner(): void
+    {
+        $owner = new User();
+        $this->setEntityId($owner, 1);
+        $follower = new User();
+        $this->setEntityId($follower, 2);
+
+        $giftList = new GiftList();
+        $giftList->setUser($owner);
+
+        $shareLink = new ShareLink();
+        $shareLink->setList($giftList);
+
+        $shareLinkRepository = $this->createStub(ShareLinkRepository::class);
+        $shareLinkRepository->method('findOneByToken')->willReturn($shareLink);
+
+        $wishRepository = $this->createStub(WishRepository::class);
+        $wishRepository->method('countByList')->willReturn(0);
+        $wishRepository->method('findPaginatedByList')->willReturn([]);
+
+        $followedListRepository = $this->createStub(FollowedListRepository::class);
+        $followedListRepository->method('findOneByUserAndList')->willReturn(new FollowedList($follower, $giftList));
+
+        $service = new ShareLinkService(
+            $shareLinkRepository,
+            $wishRepository,
+            $followedListRepository,
+            $this->createStub(EntityManagerInterface::class),
+            new ShareTokenGenerator()
+        );
+
+        $followerView = $service->getPublicView('share-xxx', $follower, 1, 20);
+        $this->assertTrue($followerView['isFollowing']);
+
+        // RG-FOLLOW : même si une entrée FollowedList existait pour le propriétaire (ce qui ne
+        // devrait jamais arriver), isFollowing doit rester faux pour lui (#16).
+        $ownerView = $service->getPublicView('share-xxx', $owner, 1, 20);
+        $this->assertFalse($ownerView['isFollowing']);
     }
 
     public function testGetPublicViewMarksReservedByMeForTheReserver(): void
@@ -190,9 +261,13 @@ class ShareLinkServiceTest extends TestCase
         $wishRepository->method('countByList')->willReturn(1);
         $wishRepository->method('findPaginatedByList')->willReturn([$reservedWish]);
 
+        $followedListRepository = $this->createStub(FollowedListRepository::class);
+        $followedListRepository->method('findOneByUserAndList')->willReturn(null);
+
         $service = new ShareLinkService(
             $shareLinkRepository,
             $wishRepository,
+            $followedListRepository,
             $this->createStub(EntityManagerInterface::class),
             new ShareTokenGenerator()
         );

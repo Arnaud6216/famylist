@@ -41,6 +41,7 @@ class SharedListController extends AbstractController
         return new JsonResponse([
             'list' => $this->normalizeSharedList($view['giftList']),
             'isOwner' => $view['isOwner'],
+            'isFollowing' => $view['isFollowing'],
             'wishes' => $this->normalizeSharedWishes($view['wishes']),
             'pagination' => $view['pagination'],
         ], Response::HTTP_OK);
