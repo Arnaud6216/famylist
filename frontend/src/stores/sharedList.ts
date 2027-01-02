@@ -6,6 +6,7 @@ import type { SharedList, SharedListPagination, SharedWish } from '@/types/share
 export const useSharedListStore = defineStore('sharedList', () => {
   const list = ref<SharedList | null>(null)
   const isOwner = ref<boolean>(false)
+  const isFollowing = ref<boolean>(false)
   const wishes = ref<SharedWish[]>([])
   const pagination = ref<SharedListPagination | null>(null)
   const isLoading = ref<boolean>(false)
@@ -39,6 +40,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
     const result = await requestJson<{
       list: SharedList
       isOwner: boolean
+      isFollowing: boolean
       wishes: SharedWish[]
       pagination: SharedListPagination
     }>(`/api/shared-lists/${token}`, { method: 'GET' }, 'Ce lien de partage est introuvable.')
@@ -51,6 +53,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
     if (result.ok && result.data) {
       list.value = result.data.list
       isOwner.value = result.data.isOwner
+      isFollowing.value = result.data.isFollowing
       wishes.value = result.data.wishes
       pagination.value = result.data.pagination
     } else if (404 === result.status) {
@@ -174,6 +177,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
   function reset(): void {
     list.value = null
     isOwner.value = false
+    isFollowing.value = false
     wishes.value = []
     pagination.value = null
     isLoading.value = false
@@ -189,6 +193,7 @@ export const useSharedListStore = defineStore('sharedList', () => {
   return {
     list,
     isOwner,
+    isFollowing,
     wishes,
     pagination,
     isLoading,
