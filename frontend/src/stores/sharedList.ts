@@ -14,6 +14,8 @@ export const useSharedListStore = defineStore('sharedList', () => {
   const error = ref<string | null>(null)
   const reservingWishId = ref<number | null>(null)
   const reserveError = ref<string | null>(null)
+  const cancellingWishId = ref<number | null>(null)
+  const cancelError = ref<string | null>(null)
 
   const hasMore = computed(
     () => !!pagination.value && pagination.value.page < pagination.value.totalPages
@@ -135,6 +137,40 @@ export const useSharedListStore = defineStore('sharedList', () => {
     reservingWishId.value = null
   }
 
+  /**
+   * Annule la réservation du visiteur sur un souhait (RG-CANCEL-01/02/03). En cas de conflit
+   * (409 : déjà annulée entre-temps), recharge simplement l'état local en "disponible" pour
+   * refléter l'état réel sans recharger toute la page.
+   */
+  async function cancelReservation(token: string, wishId: number): Promise<void> {
+    if (null !== cancellingWishId.value) {
+      return
+    }
+
+    cancellingWishId.value = wishId
+    cancelError.value = null
+
+    const result = await requestJson<{ wish: SharedWish }>(
+      `/api/shared-lists/${token}/wishes/${wishId}/reserve`,
+      { method: 'DELETE' },
+      'Impossible d\'annuler cette réservation. Veuillez réessayer.'
+    )
+
+    if (result.ok && result.data) {
+      const updatedWish = result.data.wish
+      wishes.value = wishes.value.map((wish) => (wish.id === wishId ? updatedWish : wish))
+    } else if (409 === result.status) {
+      cancelError.value = result.message || 'Cette réservation a déjà été annulée.'
+      wishes.value = wishes.value.map((wish) =>
+        wish.id === wishId ? { ...wish, reserved: false, reservedByMe: false } : wish
+      )
+    } else {
+      cancelError.value = result.message || "Impossible d'annuler cette réservation. Veuillez réessayer."
+    }
+
+    cancellingWishId.value = null
+  }
+
   function reset(): void {
     list.value = null
     isOwner.value = false
@@ -146,6 +182,8 @@ export const useSharedListStore = defineStore('sharedList', () => {
     error.value = null
     reservingWishId.value = null
     reserveError.value = null
+    cancellingWishId.value = null
+    cancelError.value = null
   }
 
   return {
@@ -159,10 +197,13 @@ export const useSharedListStore = defineStore('sharedList', () => {
     error,
     reservingWishId,
     reserveError,
+    cancellingWishId,
+    cancelError,
     hasMore,
     fetchByToken,
     loadMore,
     reserveWish,
+    cancelReservation,
     reset,
   }
 })

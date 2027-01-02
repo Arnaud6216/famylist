@@ -384,6 +384,64 @@ describe('useSharedListStore', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('cancels a reservation and replaces the wish with the updated server state', async () => {
+    const store = useSharedListStore()
+    const reservedWish = { ...sampleWish, reserved: true, reservedByMe: true }
+    store.wishes = [reservedWish]
+
+    const cancelledWish = { ...sampleWish, reserved: false, reservedByMe: false }
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: 'Réservation annulée avec succès.', wish: cancelledWish }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await store.cancelReservation('share-abcdef0123456789abcdef0123456789', sampleWish.id)
+
+    expect(store.wishes[0]).toEqual(cancelledWish)
+    expect(store.cancelError).toBeNull()
+    expect(store.cancellingWishId).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/shared-lists/share-abcdef0123456789abcdef0123456789/wishes/21/reserve'),
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('marks a wish as available on a 409 conflict when the reservation was already cancelled', async () => {
+    const store = useSharedListStore()
+    const reservedWish = { ...sampleWish, reserved: true, reservedByMe: true }
+    store.wishes = [reservedWish]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ message: 'Cette réservation a déjà été annulée.' }),
+      })
+    )
+
+    await store.cancelReservation('share-abcdef0123456789abcdef0123456789', sampleWish.id)
+
+    expect(store.wishes[0]).toEqual({ ...sampleWish, reserved: false, reservedByMe: false })
+    expect(store.cancelError).toBe('Cette réservation a déjà été annulée.')
+    expect(store.cancellingWishId).toBeNull()
+  })
+
+  it('ignores a cancelReservation call while another cancellation is already in flight', async () => {
+    const store = useSharedListStore()
+    store.wishes = [{ ...sampleWish, reserved: true, reservedByMe: true }]
+    store.cancellingWishId = 99
+
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await store.cancelReservation('share-abcdef0123456789abcdef0123456789', sampleWish.id)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('resets to the initial state', () => {
     const store = useSharedListStore()
     store.list = sampleList
@@ -393,6 +451,8 @@ describe('useSharedListStore', () => {
     store.error = 'oops'
     store.reservingWishId = sampleWish.id
     store.reserveError = 'oops'
+    store.cancellingWishId = sampleWish.id
+    store.cancelError = 'oops'
 
     store.reset()
 
@@ -403,5 +463,7 @@ describe('useSharedListStore', () => {
     expect(store.error).toBeNull()
     expect(store.reservingWishId).toBeNull()
     expect(store.reserveError).toBeNull()
+    expect(store.cancellingWishId).toBeNull()
+    expect(store.cancelError).toBeNull()
   })
 })

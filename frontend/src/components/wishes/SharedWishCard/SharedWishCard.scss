@@ -144,5 +144,19 @@
       background: var(--color-bg-alt);
       color: var(--color-text-muted);
     }
+
+    &--cancel {
+      background: var(--color-surface);
+      color: var(--color-danger);
+      border: 1px solid var(--color-danger);
+
+      &:hover:not(:disabled) {
+        background: var(--color-danger-bg);
+      }
+
+      &:focus-visible {
+        outline-color: var(--color-danger);
+      }
+    }
   }
 }

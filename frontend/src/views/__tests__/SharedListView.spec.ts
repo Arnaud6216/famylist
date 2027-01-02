@@ -126,6 +126,88 @@ describe('SharedListView', () => {
     expect(reserveSpy).toHaveBeenCalledWith(TOKEN, 21)
   })
 
+  it('opens the cancel confirmation modal and cancels the reservation when confirmed (#15)', async () => {
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: true,
+          reservedByMe: true,
+        },
+      ]
+    })
+    const cancelSpy = vi.spyOn(sharedListStore, 'cancelReservation').mockResolvedValue()
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.cancel-reservation-modal__overlay').exists()).toBe(false)
+
+    await wrapper.find('.shared-wish-card__reserve-btn').trigger('click')
+    expect(cancelSpy).not.toHaveBeenCalled()
+    expect(wrapper.find('.cancel-reservation-modal__overlay').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Livre SF')
+
+    await wrapper.find('.cancel-reservation-modal__btn--danger').trigger('click')
+    await flushPromises()
+
+    expect(cancelSpy).toHaveBeenCalledWith(TOKEN, 21)
+    expect(wrapper.find('.cancel-reservation-modal__overlay').exists()).toBe(false)
+  })
+
+  it('keeps the cancel modal open and shows the error when cancellation fails (#15)', async () => {
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.wishes = [
+        {
+          id: 21,
+          title: 'Livre SF',
+          comment: null,
+          price: null,
+          websiteUrl: null,
+          pictureUrl: null,
+          createdAt: '2026-12-05T10:00:00Z',
+          reserved: true,
+          reservedByMe: true,
+        },
+      ]
+    })
+    vi.spyOn(sharedListStore, 'cancelReservation').mockImplementation(async () => {
+      sharedListStore.cancelError = 'Cette réservation a déjà été annulée.'
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('.shared-wish-card__reserve-btn').trigger('click')
+    await wrapper.find('.cancel-reservation-modal__btn--danger').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.cancel-reservation-modal__overlay').exists()).toBe(true)
+    expect(wrapper.find('.cancel-reservation-modal__alert').text()).toBe(
+      'Cette réservation a déjà été annulée.'
+    )
+  })
+
   it('opens the login prompt and stores the pending reservation for an anonymous visitor (#14)', async () => {
     const sharedListStore = useSharedListStore()
     vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {

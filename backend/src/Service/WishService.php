@@ -145,6 +145,28 @@ class WishService
         return $reserved;
     }
 
+    /**
+     * Annule la réservation de $user sur $wish (RG-CANCEL-01/02). Retourne false si ce souhait
+     * n'était déjà plus réservé par lui entre le chargement de l'entité par l'appelant et cet
+     * appel (course, double-clic) : au contrôleur de distinguer ce cas (409) d'un succès.
+     */
+    public function cancelReservation(Wish $wish, User $user): bool
+    {
+        $wishId = $wish->getId();
+        if (null === $wishId) {
+            return false;
+        }
+
+        $cancelled = $this->wishRepository->cancelReservationIfReservedBy($wishId, (int) $user->getId());
+        if ($cancelled) {
+            // Même raison que dans reserve() : l'UPDATE bulk ci-dessus contourne le suivi des
+            // modifications de l'EntityManager, $wish en mémoire garderait reservedAt/reservedBy.
+            $this->entityManager->refresh($wish);
+        }
+
+        return $cancelled;
+    }
+
     private function normalizePrice(mixed $price): ?string
     {
         if (null === $price || '' === $price || !is_numeric($price)) {
