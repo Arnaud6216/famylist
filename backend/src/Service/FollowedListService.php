@@ -11,6 +11,7 @@ use App\Exception\CannotFollowOwnListException;
 use App\Repository\FollowedListRepository;
 use App\Repository\ShareLinkRepository;
 use App\Repository\WishRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
 class FollowedListService
@@ -40,8 +41,22 @@ class FollowedListService
         $followedList = $this->followedListRepository->findOneByUserAndList($user, $list);
         if (null === $followedList) {
             $followedList = new FollowedList($user, $list);
-            $this->entityManager->persist($followedList);
-            $this->entityManager->flush();
+
+            try {
+                $this->entityManager->persist($followedList);
+                $this->entityManager->flush();
+            } catch (UniqueConstraintViolationException) {
+                // Deux requêtes concurrentes (double-clic, onglet dupliqué) peuvent toutes deux
+                // constater l'absence de suivi avant qu'aucune n'ait persisté : la contrainte de
+                // clé primaire composite (user_id, list_id) fait alors échouer la seconde
+                // insertion. Même principe que ShareLinkService::getOrCreateForList (RG-SHARE-02).
+                $concurrent = $this->followedListRepository->findOneByUserAndList($user, $list);
+                if (null === $concurrent) {
+                    throw new \RuntimeException('Impossible de suivre cette liste.');
+                }
+
+                $followedList = $concurrent;
+            }
         }
 
         return $this->buildView($followedList);

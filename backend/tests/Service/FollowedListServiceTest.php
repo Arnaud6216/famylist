@@ -13,6 +13,7 @@ use App\Repository\FollowedListRepository;
 use App\Repository\ShareLinkRepository;
 use App\Repository\WishRepository;
 use App\Service\FollowedListService;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -64,6 +65,49 @@ class FollowedListServiceTest extends TestCase
         $this->assertSame('Anniversaire', $view['title']);
         $this->assertSame(3, $view['wishCount']);
         $this->assertSame('share-xxx', $view['token']);
+    }
+
+    /**
+     * Simule la course concurrentielle : la contrainte de clé primaire composite
+     * (user_id, list_id) fait échouer le flush, le service doit alors renvoyer l'entrée
+     * créée entre-temps par la requête concurrente plutôt que de laisser l'exception remonter.
+     */
+    public function testFollowRecoversFromConcurrentFollowAttempt(): void
+    {
+        $owner = new User();
+        $this->setEntityId($owner, 1);
+        $follower = new User();
+        $this->setEntityId($follower, 2);
+
+        $giftList = new GiftList();
+        $giftList->setUser($owner);
+        $giftList->setTitle('Anniversaire');
+
+        $concurrentlyCreated = new FollowedList($follower, $giftList);
+
+        $followedListRepository = $this->createMock(FollowedListRepository::class);
+        $followedListRepository->expects($this->exactly(2))
+            ->method('findOneByUserAndList')
+            ->with($follower, $giftList)
+            ->willReturnOnConsecutiveCalls(null, $concurrentlyCreated);
+
+        $shareLinkRepository = $this->createStub(ShareLinkRepository::class);
+        $shareLinkRepository->method('findOneByList')->willReturn(null);
+
+        $wishRepository = $this->createStub(WishRepository::class);
+        $wishRepository->method('countByList')->willReturn(0);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects($this->once())->method('persist');
+        $entityManager->expects($this->once())
+            ->method('flush')
+            ->willThrowException($this->createStub(UniqueConstraintViolationException::class));
+
+        $service = new FollowedListService($followedListRepository, $shareLinkRepository, $wishRepository, $entityManager);
+
+        $view = $service->follow($follower, $giftList);
+
+        $this->assertSame('Anniversaire', $view['title']);
     }
 
     public function testFollowIsIdempotentWhenAlreadyFollowing(): void
