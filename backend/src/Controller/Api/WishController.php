@@ -168,6 +168,43 @@ class WishController extends AbstractController
         ], Response::HTTP_OK);
     }
 
+    #[Route('/api/shared-lists/{token}/wishes/{id}/reserve', name: 'api_wishes_cancel_reservation', requirements: ['id' => '\d+'], methods: ['DELETE'])]
+    public function cancelReservation(string $token, int $id): JsonResponse
+    {
+        // Même scoping au lien de partage que reserve() : sans cette vérification, WishVoter::
+        // CANCEL_RESERVATION (qui ne contrôle que le lien réservant <-> souhait) laisserait
+        // l'ancien réservant agir sur un souhait dont le lien de partage ne lui a jamais été
+        // communiqué, s'il en devine l'identifiant séquentiel.
+        try {
+            $shareLink = $this->shareLinkService->findByTokenOrFail($token);
+        } catch (ShareLinkNotFoundException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        }
+
+        $wish = $this->resolveAuthorized(fn (): Wish => $this->wishService->findByIdOrFail($id), WishVoter::CANCEL_RESERVATION);
+        if ($wish instanceof JsonResponse) {
+            return $wish;
+        }
+
+        if ($wish->getGiftList()?->getId() !== $shareLink->getList()?->getId()) {
+            return new JsonResponse(['message' => 'Souhait introuvable.'], Response::HTTP_NOT_FOUND);
+        }
+
+        /** @var User $user */
+        $user = $this->getUser();
+
+        if (!$this->wishService->cancelReservation($wish, $user)) {
+            return new JsonResponse([
+                'message' => 'Cette réservation a déjà été annulée.',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'message' => 'Réservation annulée avec succès.',
+            'wish' => $this->normalizeCancelledWish($wish),
+        ], Response::HTTP_OK);
+    }
+
     /**
      * @template T of GiftList|Wish
      *
@@ -280,6 +317,22 @@ class WishController extends AbstractController
         // true ici, sans recalcul nécessaire.
         $normalized['reserved'] = true;
         $normalized['reservedByMe'] = true;
+
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizeCancelledWish(Wish $wish): array
+    {
+        /** @var array<string, mixed> $normalized */
+        $normalized = $this->normalizer->normalize($wish, 'json', ['groups' => ['shared_wish:read']]);
+        // Cette réponse n'est renvoyée qu'à l'appelant dont l'annulation vient de réussir
+        // (WishVoter::CANCEL_RESERVATION exige déjà qu'il était le réservant) : reserved et
+        // reservedByMe valent donc toujours false ici, sans recalcul nécessaire.
+        $normalized['reserved'] = false;
+        $normalized['reservedByMe'] = false;
 
         return $normalized;
     }

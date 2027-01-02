@@ -17,7 +17,7 @@ describe('SharedWishCard', () => {
 
   it('shows a reserve button when the viewer can reserve an available wish', async () => {
     const wrapper = mount(SharedWishCard, {
-      props: { wish: sampleWish, isOwner: false, isReserving: false },
+      props: { wish: sampleWish, isOwner: false, isReserving: false, isCancelling: false },
     })
 
     const button = wrapper.find('.shared-wish-card__reserve-btn')
@@ -31,7 +31,7 @@ describe('SharedWishCard', () => {
 
   it('disables the reserve button and shows a busy label while reserving', () => {
     const wrapper = mount(SharedWishCard, {
-      props: { wish: sampleWish, isOwner: false, isReserving: true },
+      props: { wish: sampleWish, isOwner: false, isReserving: true, isCancelling: false },
     })
 
     const button = wrapper.find('.shared-wish-card__reserve-btn')
@@ -46,6 +46,7 @@ describe('SharedWishCard', () => {
         wish: { ...sampleWish, reserved: true, reservedByMe: false },
         isOwner: false,
         isReserving: false,
+        isCancelling: false,
       },
     })
 
@@ -57,24 +58,45 @@ describe('SharedWishCard', () => {
     expect(badge.classes()).not.toContain('shared-wish-card__badge--mine')
   })
 
-  it('shows the "Réservé par vous" badge, without a cancel button, for the reserver', () => {
+  it('shows the "Réservé par vous" badge and a cancel button for the reserver (#15)', async () => {
     const wrapper = mount(SharedWishCard, {
       props: {
         wish: { ...sampleWish, reserved: true, reservedByMe: true },
         isOwner: false,
         isReserving: false,
+        isCancelling: false,
       },
     })
 
-    expect(wrapper.find('.shared-wish-card__reserve-btn').exists()).toBe(false)
     const badge = wrapper.find('.shared-wish-card__badge--mine')
     expect(badge.text()).toBe('Réservé par vous')
-    expect(wrapper.find('button').exists()).toBe(false)
+
+    const button = wrapper.find('.shared-wish-card__reserve-btn')
+    expect(button.text()).toBe('Annuler ma réservation')
+
+    await button.trigger('click')
+    expect(wrapper.emitted('cancel-reservation')?.[0]).toEqual([sampleWish.id])
+  })
+
+  it('disables the cancel button and shows a busy label while cancelling (#15)', () => {
+    const wrapper = mount(SharedWishCard, {
+      props: {
+        wish: { ...sampleWish, reserved: true, reservedByMe: true },
+        isOwner: false,
+        isReserving: false,
+        isCancelling: true,
+      },
+    })
+
+    const button = wrapper.find('.shared-wish-card__reserve-btn')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.attributes('aria-busy')).toBe('true')
+    expect(button.text()).toBe('Annulation...')
   })
 
   it('hides the reserve button for the list owner', () => {
     const wrapper = mount(SharedWishCard, {
-      props: { wish: sampleWish, isOwner: true, isReserving: false },
+      props: { wish: sampleWish, isOwner: true, isReserving: false, isCancelling: false },
     })
 
     expect(wrapper.find('.shared-wish-card__reserve-btn').exists()).toBe(false)
@@ -84,7 +106,7 @@ describe('SharedWishCard', () => {
     // SharedWishCard ignore l'authentification : c'est SharedListView qui décide, au clic,
     // d'ouvrir la modale de connexion ou de réserver directement (RG-CONSULT-05).
     const wrapper = mount(SharedWishCard, {
-      props: { wish: sampleWish, isOwner: false, isReserving: false },
+      props: { wish: sampleWish, isOwner: false, isReserving: false, isCancelling: false },
     })
 
     expect(wrapper.find('.shared-wish-card__reserve-btn').exists()).toBe(true)

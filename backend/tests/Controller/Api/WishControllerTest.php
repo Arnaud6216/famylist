@@ -371,6 +371,9 @@ class WishControllerTest extends WebTestCase
 
         $this->client->request('POST', '/api/shared-lists/share-xxx/wishes/1/reserve');
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('DELETE', '/api/shared-lists/share-xxx/wishes/1/reserve');
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
     }
 
     public function testReserveWishSucceedsForNonOwner(): void
@@ -493,6 +496,153 @@ class WishControllerTest extends WebTestCase
         $this->entityManager->clear();
         $persistedWish = $this->entityManager->getRepository(Wish::class)->find($arnaudsWish->getId());
         $this->assertNull($persistedWish->getReservedAt());
+    }
+
+    public function testCancelReservationSucceedsForReserver(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
+
+        $wish->setReservedAt(new \DateTimeImmutable());
+        $wish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($bryan);
+        $this->client->request('DELETE', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        /** @var array{wish: array{reserved: bool, reservedByMe: bool}} $data */
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertFalse($data['wish']['reserved']);
+        $this->assertFalse($data['wish']['reservedByMe']);
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        $this->assertNull($persistedWish->getReservedAt());
+        $this->assertNull($persistedWish->getReservedBy());
+    }
+
+    public function testCancelReservationForbiddenForThirdParty(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $lysiane = $this->createTestUser('lysiane@famylist.fr', 'Lysiane');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
+
+        $wish->setReservedAt(new \DateTimeImmutable());
+        $wish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($lysiane);
+        $this->client->request('DELETE', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        $this->assertSame($bryan->getId(), $persistedWish->getReservedBy()?->getId());
+    }
+
+    public function testCancelReservationForbiddenForListOwner(): void
+    {
+        // RG-CANCEL-01 : le propriétaire de la liste n'est pas le réservant, il ne peut donc pas
+        // annuler cette réservation à sa place.
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
+
+        $wish->setReservedAt(new \DateTimeImmutable());
+        $wish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($arnaud);
+        $this->client->request('DELETE', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($wish->getId());
+        $this->assertSame($bryan->getId(), $persistedWish->getReservedBy()?->getId());
+    }
+
+    public function testCancelReservationForbiddenWhenWishIsNotReserved(): void
+    {
+        // Souhait jamais réservé : reservedBy est NULL, donc WishVoter::CANCEL_RESERVATION
+        // refuse l'accès avant même d'atteindre le repository (RG-CANCEL-01).
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+        $shareLink = $this->createShareLink($list);
+
+        $this->client->loginUser($bryan);
+        $this->client->request('DELETE', '/api/shared-lists/'.$shareLink->getToken().'/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCancelReservationReturnsNotFoundForUnknownWish(): void
+    {
+        $arnaud = $this->createTestUser();
+        $list = $this->createTestList($arnaud);
+        $shareLink = $this->createShareLink($list);
+        $this->client->loginUser($arnaud);
+
+        $this->client->request('DELETE', '/api/shared-lists/'.$shareLink->getToken().'/wishes/999999/reserve');
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCancelReservationReturnsNotFoundForUnknownShareToken(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+        $list = $this->createTestList($arnaud);
+        $wish = $this->createTestWish($list);
+
+        $wish->setReservedAt(new \DateTimeImmutable());
+        $wish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $this->client->loginUser($bryan);
+        $this->client->request('DELETE', '/api/shared-lists/share-doesnotexist00000000000000000/wishes/'.$wish->getId().'/reserve');
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCancelReservationIsRejectedWhenTokenDoesNotBelongToTheWishsList(): void
+    {
+        $arnaud = $this->createTestUser();
+        $bryan = $this->createTestUser('bryan@famylist.fr', 'Bryan');
+
+        $arnaudsList = $this->createTestList($arnaud, 'Liste d\'Arnaud');
+        $arnaudsWish = $this->createTestWish($arnaudsList);
+        $arnaudsWish->setReservedAt(new \DateTimeImmutable());
+        $arnaudsWish->setReservedBy($bryan);
+        $this->entityManager->flush();
+
+        $bryansList = $this->createTestList($bryan, 'Liste de Bryan');
+        $bryansShareLink = $this->createShareLink($bryansList, 'share-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+        $this->client->loginUser($bryan);
+        $this->client->request(
+            'DELETE',
+            '/api/shared-lists/'.$bryansShareLink->getToken().'/wishes/'.$arnaudsWish->getId().'/reserve'
+        );
+
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+
+        $this->entityManager->clear();
+        $persistedWish = $this->entityManager->getRepository(Wish::class)->find($arnaudsWish->getId());
+        $this->assertSame($bryan->getId(), $persistedWish->getReservedBy()?->getId());
     }
 
     public function testDeletingListCascadesToWishes(): void

@@ -97,7 +97,9 @@
               :wish="wish"
               :is-owner="sharedListStore.isOwner"
               :is-reserving="sharedListStore.reservingWishId === wish.id"
+              :is-cancelling="sharedListStore.cancellingWishId === wish.id"
               @reserve="handleReserve"
+              @cancel-reservation="openCancelModal"
             />
           </div>
 
@@ -124,6 +126,15 @@
       :is-open="isLoginPromptOpen"
       @close="handleCloseLoginPrompt"
     />
+
+    <CancelReservationModal
+      :is-open="!!wishPendingCancel"
+      :wish-title="wishPendingCancel?.title ?? ''"
+      :is-submitting="sharedListStore.cancellingWishId === wishPendingCancel?.id"
+      :error="sharedListStore.cancelError"
+      @close="closeCancelModal"
+      @confirm="handleConfirmCancel"
+    />
   </div>
 </template>
 
@@ -135,11 +146,13 @@ import { useSharedListStore } from '@/stores/sharedList'
 import { useLogout } from '@/composables/useLogout'
 import SharedWishCard from '@/components/wishes/SharedWishCard/SharedWishCard.vue'
 import ReservationLoginPromptModal from '@/components/wishes/ReservationLoginPromptModal/ReservationLoginPromptModal.vue'
+import CancelReservationModal from '@/components/wishes/CancelReservationModal/CancelReservationModal.vue'
 import {
   savePendingReservation,
   readPendingReservation,
   clearPendingReservation,
 } from '@/utils/pendingReservation'
+import type { SharedWish } from '@/types/sharedList'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -148,6 +161,7 @@ const { isLoggingOut, logout } = useLogout()
 
 const token = computed(() => String(route.params.token))
 const isLoginPromptOpen = ref<boolean>(false)
+const wishPendingCancel = ref<SharedWish | null>(null)
 
 async function handleLoadMore(): Promise<void> {
   await sharedListStore.loadMore(token.value)
@@ -173,6 +187,26 @@ async function handleReserve(wishId: number): Promise<void> {
 function handleCloseLoginPrompt(): void {
   clearPendingReservation()
   isLoginPromptOpen.value = false
+}
+
+function openCancelModal(wishId: number): void {
+  wishPendingCancel.value = sharedListStore.wishes.find((wish) => wish.id === wishId) ?? null
+}
+
+function closeCancelModal(): void {
+  wishPendingCancel.value = null
+}
+
+async function handleConfirmCancel(): Promise<void> {
+  if (!wishPendingCancel.value) {
+    return
+  }
+
+  await sharedListStore.cancelReservation(token.value, wishPendingCancel.value.id)
+
+  if (!sharedListStore.cancelError) {
+    closeCancelModal()
+  }
 }
 
 async function handleRetry(): Promise<void> {
