@@ -37,7 +37,26 @@
     </header>
 
     <main class="dashboard-page__content">
-      <section v-if="authStore.isAuthenticated" class="lists-section">
+      <nav v-if="authStore.isAuthenticated" class="dashboard-tabs">
+        <button
+          type="button"
+          class="dashboard-tabs__tab"
+          :class="{ 'dashboard-tabs__tab--active': 'mine' === activeTab }"
+          @click="activeTab = 'mine'"
+        >
+          Mes listes ({{ giftListsStore.lists.length }})
+        </button>
+        <button
+          type="button"
+          class="dashboard-tabs__tab"
+          :class="{ 'dashboard-tabs__tab--active': 'followed' === activeTab }"
+          @click="activeTab = 'followed'"
+        >
+          Listes partagées ({{ followedListsStore.followedLists.length }})
+        </button>
+      </nav>
+
+      <section v-if="authStore.isAuthenticated && 'mine' === activeTab" class="lists-section">
         <header class="lists-section__header">
           <div>
             <h1 class="lists-section__title">Mes listes de souhaits</h1>
@@ -101,6 +120,49 @@
           />
         </div>
       </section>
+
+      <section v-else-if="authStore.isAuthenticated" class="lists-section">
+        <header class="lists-section__header">
+          <div>
+            <h1 class="lists-section__title">Listes partagées par mes proches</h1>
+            <p class="lists-section__subtitle">
+              Retrouvez ici les listes de vos proches consultées ou enregistrées via leur lien de
+              partage.
+            </p>
+          </div>
+        </header>
+
+        <div
+          v-if="followedListsStore.error"
+          class="lists-section__alert lists-section__alert--error"
+          role="alert"
+        >
+          {{ followedListsStore.error }}
+        </div>
+
+        <div v-if="followedListsStore.isLoading" class="lists-section__state">
+          Chargement de vos listes suivies...
+        </div>
+
+        <div
+          v-else-if="followedListsStore.followedLists.length === 0"
+          class="lists-section__empty"
+        >
+          <p class="lists-section__empty-text">
+            Vous ne suivez encore aucune liste de vos proches.
+          </p>
+        </div>
+
+        <div v-else class="lists-grid">
+          <FollowedListCard
+            v-for="list in followedListsStore.followedLists"
+            :key="list.token"
+            :list="list"
+            :is-unfollowing="unfollowingToken === list.token"
+            @unfollow="handleUnfollow"
+          />
+        </div>
+      </section>
     </main>
 
     <GiftListModal
@@ -128,15 +190,21 @@
 import { ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useGiftListsStore } from '@/stores/giftLists'
+import { useFollowedListsStore } from '@/stores/followedLists'
 import { useLogout } from '@/composables/useLogout'
 import GiftListCard from '@/components/lists/GiftListCard/GiftListCard.vue'
 import GiftListModal from '@/components/lists/GiftListModal/GiftListModal.vue'
 import ConfirmDeleteModal from '@/components/lists/ConfirmDeleteModal/ConfirmDeleteModal.vue'
+import FollowedListCard from '@/components/lists/FollowedListCard/FollowedListCard.vue'
 import type { GiftList, GiftListPayload } from '@/types/giftList'
 
 const authStore = useAuthStore()
 const giftListsStore = useGiftListsStore()
+const followedListsStore = useFollowedListsStore()
 const { isLoggingOut, logout } = useLogout()
+
+const activeTab = ref<'mine' | 'followed'>('mine')
+const unfollowingToken = ref<string | null>(null)
 
 const feedbackMessage = ref<string | null>(null)
 const isFormModalOpen = ref<boolean>(false)
@@ -226,6 +294,22 @@ async function handleDeleteConfirm(): Promise<void> {
   }
 }
 
+async function handleUnfollow(token: string): Promise<void> {
+  unfollowingToken.value = token
+  feedbackMessage.value = null
+
+  try {
+    const result = await followedListsStore.unfollowList(token)
+    if (result.success) {
+      feedbackMessage.value = result.message || 'Liste retirée de vos favoris.'
+    } else {
+      followedListsStore.error = result.message || 'Impossible de ne plus suivre cette liste.'
+    }
+  } finally {
+    unfollowingToken.value = null
+  }
+}
+
 async function handleLogout(): Promise<void> {
   // Le watcher ci-dessous vide déjà giftListsStore dès que isAuthenticated
   // devient false (y compris si la session expire hors de ce bouton) ;
@@ -238,8 +322,10 @@ watch(
   (authenticated) => {
     if (authenticated) {
       void giftListsStore.fetchLists()
+      void followedListsStore.fetchFollowed()
     } else {
       giftListsStore.resetLists()
+      followedListsStore.reset()
     }
   },
   { immediate: true }

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import SharedListView from '@/views/SharedList/SharedListView.vue'
 import { useSharedListStore } from '@/stores/sharedList'
 import { useAuthStore } from '@/stores/auth'
+import { useFollowedListsStore } from '@/stores/followedLists'
 import { savePendingReservation, readPendingReservation } from '@/utils/pendingReservation'
 
 const TOKEN = 'share-abcdef0123456789abcdef0123456789'
@@ -100,6 +101,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -135,6 +137,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -177,6 +180,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -217,6 +221,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -256,6 +261,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -304,6 +310,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -345,6 +352,7 @@ describe('SharedListView', () => {
         createdAt: '2026-12-01T10:00:00Z',
       }
       sharedListStore.isOwner = true
+      sharedListStore.isFollowing = false
       sharedListStore.wishes = [
         {
           id: 21,
@@ -366,6 +374,111 @@ describe('SharedListView', () => {
 
     expect(wrapper.find('.shared-wish-card__reserve-btn').exists()).toBe(false)
     expect(wrapper.text()).toContain("Ce cadeau vient tout juste d'être réservé par un autre proche.")
+    // Le propriétaire de la liste ne peut pas la suivre lui-même (#16).
+    expect(wrapper.find('.wishes-section__follow-btn').exists()).toBe(false)
+  })
+
+  it('follows a shared list and shows the unfollow state afterwards (#16)', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 2,
+      email: 'lysiane@famylist.fr',
+      firstName: 'Lysiane',
+      lastName: 'Dupont',
+      roles: ['ROLE_USER'],
+    }
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
+      sharedListStore.wishes = []
+    })
+
+    const followedListsStore = useFollowedListsStore()
+    const followSpy = vi.spyOn(followedListsStore, 'followList').mockResolvedValue({
+      success: true,
+      message: 'Liste suivie avec succès.',
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const followBtn = wrapper.find('.wishes-section__follow-btn')
+    expect(followBtn.text()).toBe('Suivre cette liste')
+
+    await followBtn.trigger('click')
+    await flushPromises()
+
+    expect(followSpy).toHaveBeenCalledWith(TOKEN)
+    expect(sharedListStore.isFollowing).toBe(true)
+    expect(wrapper.find('.wishes-section__follow-btn').text()).toBe('Ne plus suivre')
+  })
+
+  it('unfollows an already-followed shared list', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 2,
+      email: 'lysiane@famylist.fr',
+      firstName: 'Lysiane',
+      lastName: 'Dupont',
+      roles: ['ROLE_USER'],
+    }
+
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.isFollowing = true
+      sharedListStore.wishes = []
+    })
+
+    const followedListsStore = useFollowedListsStore()
+    const unfollowSpy = vi.spyOn(followedListsStore, 'unfollowList').mockResolvedValue({
+      success: true,
+      message: 'Liste retirée de vos favoris.',
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const followBtn = wrapper.find('.wishes-section__follow-btn')
+    expect(followBtn.text()).toBe('Ne plus suivre')
+
+    await followBtn.trigger('click')
+    await flushPromises()
+
+    expect(unfollowSpy).toHaveBeenCalledWith(TOKEN)
+    expect(sharedListStore.isFollowing).toBe(false)
+    expect(wrapper.find('.wishes-section__follow-btn').text()).toBe('Suivre cette liste')
+  })
+
+  it('hides the follow button for an anonymous visitor', async () => {
+    const sharedListStore = useSharedListStore()
+    vi.spyOn(sharedListStore, 'fetchByToken').mockImplementation(async () => {
+      sharedListStore.list = {
+        title: 'Noël 2026',
+        description: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      }
+      sharedListStore.isOwner = false
+      sharedListStore.isFollowing = false
+      sharedListStore.wishes = []
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.wishes-section__follow-btn').exists()).toBe(false)
   })
 
   it('shows a clear not-found state for an invalid token', async () => {
